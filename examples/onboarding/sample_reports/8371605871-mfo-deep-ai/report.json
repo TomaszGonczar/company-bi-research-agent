@@ -1,0 +1,922 @@
+{
+  "schema_version": "2.0",
+  "run_id": "20261218T153754960777Z-54f08bdc",
+  "nip": "8371605871",
+  "generated_at": "2026-12-18T15:39:39.292774Z",
+  "company_name": "MFO SPÓŁKA AKCYJNA",
+  "executive_summary": "MFO S.A. to producent profili stalowych i kształtowników, działający w kilku zastosowaniach przemysłowych oraz deklarujący eksport na 50 rynków. W 2025 r. wykazała 685,5 mln zł przychodów operacyjnych i 19,34 mln zł EBIT; warto skoncentrować rozmowę na miksie produktowym i eksportowym, ekonomice zleceń oraz możliwościach współpracy projektowej.",
+  "key_observations": [
+    {
+      "text": "MFO produkuje profile stalowe, kształtowniki zimnogięte i wzmocnienia okienne.",
+      "kind": "observation",
+      "basis_source_ids": [
+        "web-site-001"
+      ],
+      "supporting_fact_ids": [
+        "profile:what_does"
+      ]
+    },
+    {
+      "text": "Oferta obejmuje wzmocnienia do stolarki PCV, system profili G-K z akcesoriami oraz kształtowniki i konstrukcje wsporcze do PV.",
+      "kind": "observation",
+      "basis_source_ids": [
+        "web-site-001",
+        "web-site-003"
+      ],
+      "supporting_fact_ids": [
+        "profile:products:0",
+        "profile:products:1",
+        "profile:products:2"
+      ]
+    },
+    {
+      "text": "Firma deklaruje obecność na 50 rynkach eksportowych, a eksport jako 53% sprzedaży ogółem.",
+      "kind": "observation",
+      "basis_source_ids": [
+        "web-site-002"
+      ],
+      "supporting_fact_ids": [
+        "profile:markets:0",
+        "org:5"
+      ]
+    },
+    {
+      "text": "Produkcja profili specjalnych może opierać się na dokumentacji klienta albo dokumentacji opracowanej przez własny dział techniczny.",
+      "kind": "observation",
+      "basis_source_ids": [
+        "web-site-001"
+      ],
+      "supporting_fact_ids": [
+        "profile:models:0"
+      ]
+    },
+    {
+      "text": "Własna dokumentacja techniczna i możliwość projektowania konstrukcji PV mogą tworzyć punkt wejścia do rozmowy o współpracy na etapie projektowania produktu; warto sprawdzić, gdzie taka współpraca ma największą wartość.",
+      "kind": "observation",
+      "basis_source_ids": [
+        "web-site-001",
+        "web-site-003"
+      ],
+      "supporting_fact_ids": [
+        "profile:models:0",
+        "profile:products:2"
+      ]
+    }
+  ],
+  "identity": [
+    {
+      "state": "supported",
+      "value": "MFO SPÓŁKA AKCYJNA",
+      "evidence": [
+        {
+          "source_id": "mf-vat-8371605871-20261218T153755219889Z",
+          "excerpt": "name: \"MFO SPÓŁKA AKCYJNA\""
+        },
+        {
+          "source_id": "krs-p-0000399598-20261218T153755428089Z",
+          "excerpt": "danePodmiotu.nazwa: \"MFO SPÓŁKA AKCYJNA\""
+        }
+      ],
+      "reason": null,
+      "key": "legal_name",
+      "label": "Legal name"
+    },
+    {
+      "state": "supported",
+      "value": "8371605871",
+      "evidence": [
+        {
+          "source_id": "mf-vat-8371605871-20261218T153755219889Z",
+          "excerpt": "nip: \"8371605871\""
+        },
+        {
+          "source_id": "krs-p-0000399598-20261218T153755428089Z",
+          "excerpt": "danePodmiotu.identyfikatory.nip: \"8371605871\""
+        }
+      ],
+      "reason": null,
+      "key": "nip",
+      "label": "NIP"
+    },
+    {
+      "state": "supported",
+      "value": "017195803",
+      "evidence": [
+        {
+          "source_id": "mf-vat-8371605871-20261218T153755219889Z",
+          "excerpt": "regon: \"017195803\""
+        },
+        {
+          "source_id": "krs-p-0000399598-20261218T153755428089Z",
+          "excerpt": "identyfikatory.regon: \"01719580300000\""
+        }
+      ],
+      "reason": null,
+      "key": "regon",
+      "label": "REGON"
+    },
+    {
+      "state": "supported",
+      "value": "0000399598 (Rejestr P)",
+      "evidence": [
+        {
+          "source_id": "mf-vat-8371605871-20261218T153755219889Z",
+          "excerpt": "krs: \"0000399598\""
+        },
+        {
+          "source_id": "krs-p-0000399598-20261218T153755428089Z",
+          "excerpt": "numerKRS: \"0000399598\""
+        }
+      ],
+      "reason": null,
+      "key": "krs",
+      "label": "KRS"
+    },
+    {
+      "state": "supported",
+      "value": "SPÓŁKA AKCYJNA",
+      "evidence": [
+        {
+          "source_id": "krs-p-0000399598-20261218T153755428089Z",
+          "excerpt": "formaPrawna: \"SPÓŁKA AKCYJNA\""
+        }
+      ],
+      "reason": null,
+      "key": "legal_form",
+      "label": "Legal form"
+    },
+    {
+      "state": "supported",
+      "value": "VAT: Czynny; KRS active entry #53 (2026-06-01)",
+      "evidence": [
+        {
+          "source_id": "mf-vat-8371605871-20261218T153755219889Z",
+          "excerpt": "statusVat: \"Czynny\""
+        },
+        {
+          "source_id": "krs-p-0000399598-20261218T153755428089Z",
+          "excerpt": "dataOstatniegoWpisu: \"2026-06-01\""
+        }
+      ],
+      "reason": null,
+      "key": "activity_status",
+      "label": "Activity & registry status"
+    },
+    {
+      "state": "uncertain",
+      "value": "KOŻUSZKI-PARCEL 70A, 96-500 KOŻUSZKI-PARCEL",
+      "evidence": [
+        {
+          "source_id": "mf-vat-8371605871-20261218T153755219889Z",
+          "excerpt": "residenceAddress: \"KOŻUSZKI-PARCEL 70A, 96-500 KOŻUSZKI-PARCEL\""
+        },
+        {
+          "source_id": "krs-p-0000399598-20261218T153755428089Z",
+          "excerpt": "siedzibaIAdres.adres: \"70 A, 96-500 KOŻUSZKI PARCEL\""
+        }
+      ],
+      "reason": "MF residenceAddress (KOŻUSZKI-PARCEL 70A, 96-500 KOŻUSZKI-PARCEL) differs from KRS address (70 A, 96-500 KOŻUSZKI PARCEL).",
+      "key": "address",
+      "label": "Registered address"
+    },
+    {
+      "state": "supported",
+      "value": "25.12.Z — PRODUKCJA METALOWYCH ELEMENTÓW STOLARKI BUDOWLANEJ (+ 9 secondary PKD codes)",
+      "evidence": [
+        {
+          "source_id": "krs-p-0000399598-20261218T153755428089Z",
+          "excerpt": "przedmiotPrzewazajacejDzialalnosci: \"25.12.Z — PRODUKCJA METALOWYCH ELEMENTÓW STOLARKI BUDOWLANEJ\""
+        }
+      ],
+      "reason": null,
+      "key": "pkd",
+      "label": "Primary PKD / KRS activity"
+    },
+    {
+      "state": "supported",
+      "value": "https://www.mfo.pl/",
+      "evidence": [
+        {
+          "source_id": "krs-p-0000399598-20261218T153755428089Z",
+          "excerpt": "adresStronyInternetowej: \"WWW.MFO.PL\""
+        }
+      ],
+      "reason": null,
+      "key": "website",
+      "label": "Official website"
+    }
+  ],
+  "business_profile": {
+    "what_company_does": {
+      "state": "supported",
+      "value": "MFO S.A. jest producentem profili stalowych, kształtowników zimnogiętych i wzmocnień okiennych.",
+      "evidence": [
+        {
+          "source_id": "web-site-001",
+          "excerpt": "Produkujemy Profile Stalowe, Kształtowniki, Wzmocnienia Okienne"
+        }
+      ],
+      "reason": null,
+      "key": "what_company_does_1",
+      "label": "Core business activity"
+    },
+    "products_services": [
+      {
+        "state": "supported",
+        "value": "Spółka produkuje profile okienne stosowane jako wzmocnienia stolarki PCV.",
+        "evidence": [
+          {
+            "source_id": "web-site-001",
+            "excerpt": "Profile okienne stosowane jako wzmocnienia do stolarki okiennej PCV, produkowane w różnorodnych typach i kształtach do większości systemów okiennych."
+          }
+        ],
+        "reason": null,
+        "key": "products_services_2",
+        "label": "Product / service"
+      },
+      {
+        "state": "supported",
+        "value": "Spółka oferuje system stalowych profili do suchej zabudowy G-K wraz z akcesoriami montażowymi.",
+        "evidence": [
+          {
+            "source_id": "web-site-001",
+            "excerpt": "Produkujemy kompleksowy system profili stalowych G-K. Oferujemy również szeroką gamę niezbędnych akcesoriów montażowych."
+          }
+        ],
+        "reason": null,
+        "key": "products_services_3",
+        "label": "Product / service"
+      },
+      {
+        "state": "supported",
+        "value": "Spółka produkuje kształtowniki i konstrukcje wsporcze do systemów fotowoltaicznych, w tym może zaprojektować gruntową konstrukcję pod moduły PV.",
+        "evidence": [
+          {
+            "source_id": "web-site-003",
+            "excerpt": "Wychodząc naprzeciw naszych klientów do oferty wprowadziliśmy możliwość zaprojektowania i sprzedaży pełnej konstrukcji wsporczej gruntowej pod moduły PV."
+          }
+        ],
+        "reason": null,
+        "key": "products_services_4",
+        "label": "Product / service"
+      },
+      {
+        "state": "supported",
+        "value": "Spółka oferuje obróbkę i cięcie laserowe.",
+        "evidence": [
+          {
+            "source_id": "web-site-001",
+            "excerpt": "Dzięki technologii laserowej wykonujemy precyzyjne ukośne cięcia 45˚, możemy uzyskać połączenia detali, ograniczając konieczność łączenia, spawania lub klejenia."
+          }
+        ],
+        "reason": null,
+        "key": "products_services_5",
+        "label": "Product / service"
+      }
+    ],
+    "industries": [
+      {
+        "state": "supported",
+        "value": "Kształtowniki specjalne mają zastosowanie m.in. w instalacjach sanitarnych i grzewczych, wentylacji i klimatyzacji, elektroinstalacjach, systemach podłóg technicznych, naczepach i zabudowach samochodowych, meblarstwie, systemach regałowych, rusztowaniach oraz fotowoltaice.",
+        "evidence": [
+          {
+            "source_id": "web-site-001",
+            "excerpt": "Kształtowniki specjalne mają szeroki zakres zastosowań w wielu branżach i systemach: Instalacje - sanitarne i grzewcze, systemy przeciwpożarowe, trasy kablowych Wentylacja i klimatyzacja - systemy centralnego ogrzewania, przeciwpożarowe Elektroinstalacje - montaż oświetlenia, modułowej aparatury elektrycznej System Podłóg Technicznych - aranżacja powierzchni biurowych i technicznych Naczepy Samoch"
+          }
+        ],
+        "reason": null,
+        "key": "industries_6",
+        "label": "Industry"
+      }
+    ],
+    "customer_segments": [],
+    "markets": [
+      {
+        "state": "supported",
+        "value": "MFO deklaruje obecność na 50 rynkach eksportowych.",
+        "evidence": [
+          {
+            "source_id": "web-site-002",
+            "excerpt": "Jesteśmy obecni na 50 rynkach eksportowych."
+          }
+        ],
+        "reason": null,
+        "key": "markets_7",
+        "label": "Market"
+      }
+    ],
+    "business_model": [
+      {
+        "state": "supported",
+        "value": "Spółka produkuje kształtowniki specjalne na podstawie indywidualnej dokumentacji klienta lub dokumentacji opracowanej przez własny dział techniczny.",
+        "evidence": [
+          {
+            "source_id": "web-site-001",
+            "excerpt": "Profile stalowe specjalne wykonujemy w oparciu o indywidualną dokumentację zamawiającego lub według opracowanej dokumentacji przez nasz dział techniczny."
+          }
+        ],
+        "reason": null,
+        "key": "business_model_8",
+        "label": "Business model"
+      }
+    ]
+  },
+  "financial_intelligence": {
+    "facts": [
+      {
+        "metric": "Share capital (kapitał zakładowy)",
+        "period": "KRS snapshot 2026-12-01",
+        "value": "1321498,00 PLN",
+        "currency": "PLN",
+        "state": "supported",
+        "evidence": [
+          {
+            "source_id": "krs-p-0000399598-20261218T153755428089Z",
+            "excerpt": "wysokoscKapitaluZakladowego: \"1321498,00 PLN\""
+          }
+        ],
+        "reason": null
+      },
+      {
+        "metric": "Latest annual financial report filed in KRS",
+        "period": "OD 01.01.2025 DO 31.12.2025 (filed 01.06.2026)",
+        "value": "Filed (metadata only; amounts in RDF XML/PDF)",
+        "currency": null,
+        "state": "supported",
+        "evidence": [
+          {
+            "source_id": "krs-p-0000399598-20261218T153755428089Z",
+            "excerpt": "wzmiankaOZlozeniuRocznegoSprawozdaniaFinansowego: \"OD 01.01.2025 DO 31.12.2025 (filed 01.06.2026)\""
+          }
+        ],
+        "reason": null
+      },
+      {
+        "metric": "Przychody z działalności operacyjnej",
+        "period": "2025",
+        "value": "685 495",
+        "currency": "tys. PLN",
+        "state": "supported",
+        "evidence": [
+          {
+            "source_id": "web-site-004",
+            "excerpt": "Przychody z działalności operacyjnej 685 495 616 744 575 900 922 803 990 376 422 481 437 438"
+          }
+        ],
+        "reason": null
+      },
+      {
+        "metric": "Zysk z działalności operacyjnej (EBIT)",
+        "period": "2025",
+        "value": "19 340",
+        "currency": "tys. PLN",
+        "state": "supported",
+        "evidence": [
+          {
+            "source_id": "web-site-004",
+            "excerpt": "Zysk z działalności operacyjnej (EBIT) 19 340 13 754 42 33 946 166 648 31 238 33 925"
+          }
+        ],
+        "reason": null
+      },
+      {
+        "metric": "EBITDA",
+        "period": "2025",
+        "value": "29 681",
+        "currency": "tys. PLN",
+        "state": "supported",
+        "evidence": [
+          {
+            "source_id": "web-site-004",
+            "excerpt": "EBITDA 29 681 22 594 8 674 40 697 172 027 36 238 37 763"
+          }
+        ],
+        "reason": null
+      },
+      {
+        "metric": "Zysk netto",
+        "period": "2025",
+        "value": "10 075",
+        "currency": "tys. PLN",
+        "state": "supported",
+        "evidence": [
+          {
+            "source_id": "web-site-004",
+            "excerpt": "Zysk/Strata netto 10 075 7 185 -14 777 24 632 132 964 26 952 25 410"
+          }
+        ],
+        "reason": null
+      }
+    ],
+    "interpretation": [
+      {
+        "text": "Wyliczone marże za 2025 r. wynoszą około 2,8% dla EBIT i 4,3% dla EBITDA, co uzasadnia sprawdzenie podczas rozmowy, jak firma ocenia rentowność poszczególnych linii, rynków i typów zleceń.",
+        "kind": "interpretation",
+        "basis_source_ids": [
+          "web-site-004"
+        ],
+        "supporting_fact_ids": [
+          "fin:2",
+          "fin:3",
+          "fin:4"
+        ]
+      }
+    ],
+    "gaps": []
+  },
+  "organizational_intelligence": {
+    "facts": [
+      {
+        "state": "supported",
+        "value": "ZARZĄD (3): PREZES ZARZĄDU, CZŁONEK ZARZĄDU",
+        "evidence": [
+          {
+            "source_id": "krs-p-0000399598-20261218T153755428089Z",
+            "excerpt": "dzial2.reprezentacja: \"ZARZĄD (3): PREZES ZARZĄDU, CZŁONEK ZARZĄDU\""
+          }
+        ],
+        "reason": null,
+        "key": "management_krs",
+        "label": "Governance & board structure (KRS)"
+      },
+      {
+        "state": "supported",
+        "value": "DO SKŁADANIA OŚWIADCZEŃ WOLI ORAZ POPISYWANIA W IMIENIU SPÓŁKI UPRAWNIONY JEST PREZES ZARZĄDU SAMODZIELNIE, DWÓCH CZŁONKÓW ZARZĄDU DZIAŁAJĄCYCH ŁĄCZNIE, CZŁONEK ZARZĄDU DZIAŁAJĄCY WRAZ Z PROKURENTEM.",
+        "evidence": [
+          {
+            "source_id": "krs-p-0000399598-20261218T153755428089Z",
+            "excerpt": "dzial2.sposobReprezentacji: \"DO SKŁADANIA OŚWIADCZEŃ WOLI ORAZ POPISYWANIA W IMIENIU SPÓŁKI UPRAWNIONY JEST PREZES ZARZĄDU SAMODZIELNIE, DWÓCH CZŁONKÓW ZARZĄDU DZIAŁAJĄCYCH ŁĄCZNIE, CZŁONEK ZARZĄDU DZIAŁAJĄCY WRAZ Z PROKURENTEM.\""
+          }
+        ],
+        "reason": null,
+        "key": "representation_rule",
+        "label": "Representation rule (KRS)"
+      },
+      {
+        "state": "supported",
+        "value": "KOŻUSZKI PARCEL (woj. MAZOWIECKIE)",
+        "evidence": [
+          {
+            "source_id": "krs-p-0000399598-20261218T153755428089Z",
+            "excerpt": "siedzibaIAdres.siedziba: \"KOŻUSZKI PARCEL (woj. MAZOWIECKIE)\""
+          }
+        ],
+        "reason": null,
+        "key": "registered_seat",
+        "label": "Registered seat (KRS)"
+      },
+      {
+        "state": "uncertain",
+        "value": "MFO podaje, że zatrudnia 330 wykwalifikowanych pracowników.",
+        "evidence": [
+          {
+            "source_id": "web-site-002",
+            "excerpt": "330 wykwalifikowanych pracowników"
+          }
+        ],
+        "reason": "Undated employment claim: cited quote lacks reporting date or period (marketing counter cannot be published as verified headcount).",
+        "key": "employees_1",
+        "label": "Employment / scale"
+      },
+      {
+        "state": "uncertain",
+        "value": "W zarządzie wskazano Tomasza Mirskiego jako prezesa oraz Jakuba Czerwińskiego i Adama Piekutowskiego jako członków zarządu.",
+        "evidence": [
+          {
+            "source_id": "web-site-002",
+            "excerpt": "Tomasz Mirski - prezes zarząd Tomasz Mirski - prezes zarząd W 2000 roku zakłada MFO Sp. z o.o., zostaje jej udziałowcem i prezesem zarządu. W latach 2000–2013 doprowadza do dynamicznej ekspansji spółki – pod zarządem Tomasza Mirskiego MFO zostaje krajowym liderem w sprzedaży wzmocnień stalowych do produkcji okien i jednocześnie uruchamia produkcję skomplikowanych profili specjalnych. W 2011 roku w"
+          }
+        ],
+        "reason": "Entity mismatch: quote explicitly names a different entity (ASCON).",
+        "key": "management_2",
+        "label": "Leadership / management"
+      },
+      {
+        "state": "supported",
+        "value": "Spółka podaje, że eksport stanowi 53% sprzedaży ogółem.",
+        "evidence": [
+          {
+            "source_id": "web-site-002",
+            "excerpt": "53 % udział eksportu w sprzedaży ogółem"
+          }
+        ],
+        "reason": null,
+        "key": "markets_3",
+        "label": "Market"
+      }
+    ],
+    "notes": [
+      {
+        "text": "Spółka ma formę prawną spółki akcyjnej, a jej siedziba rejestrowa znajduje się w Kożuszkach Parcel.",
+        "kind": "observation",
+        "basis_source_ids": [
+          "krs-p-0000399598-20261218T153755428089Z"
+        ],
+        "supporting_fact_ids": [
+          "id:legal_form",
+          "org:2"
+        ]
+      },
+      {
+        "text": "Zgodnie z wpisem KRS spółkę może reprezentować samodzielnie prezes zarządu; przewidziano również reprezentację łączną w pozostałych wskazanych konfiguracjach.",
+        "kind": "observation",
+        "basis_source_ids": [
+          "krs-p-0000399598-20261218T153755428089Z"
+        ],
+        "supporting_fact_ids": [
+          "org:1"
+        ]
+      }
+    ]
+  },
+  "market_activity": {
+    "events": [
+      {
+        "title": "Zwyczajne Walne Zgromadzenie MFO S.A.",
+        "summary": "W kalendarzu inwestorskim zaplanowano Zwyczajne Walne Zgromadzenie MFO S.A.",
+        "event_date": "2026-05-28",
+        "state": "uncertain",
+        "evidence": [
+          {
+            "source_id": "web-site-004",
+            "excerpt": "2026-05-28 Zwyczajne Walne Zgromadzenie MFO S.A"
+          }
+        ],
+        "reason": "Entity mismatch: quote explicitly names a different entity (Walne Zgromadzenie MFO)."
+      },
+      {
+        "title": "Jednostkowy raport roczny za 2025 rok",
+        "summary": "W kalendarzu inwestorskim wskazano jednostkowy raport roczny za 2025 rok.",
+        "event_date": "2026-03-26",
+        "state": "supported",
+        "evidence": [
+          {
+            "source_id": "web-site-004",
+            "excerpt": "2026-03-26 Jednostkowy raport roczny za rok 2025"
+          }
+        ],
+        "reason": null
+      }
+    ],
+    "gaps": []
+  },
+  "signals_and_opportunities": {
+    "signals": [
+      {
+        "text": "Połączenie szerokiego zastosowania kształtowników specjalnych z indywidualną dokumentacją wskazuje na potencjalne znaczenie dopasowania produktu do specyfikacji odbiorcy.",
+        "kind": "signal",
+        "basis_source_ids": [
+          "web-site-001"
+        ],
+        "supporting_fact_ids": [
+          "profile:industries:0",
+          "profile:models:0"
+        ]
+      },
+      {
+        "text": "Udział eksportu oraz deklarowana obecność na 50 rynkach czynią strukturę geograficzną sprzedaży i kryteria wyboru rynków istotnymi tematami do kwalifikacji.",
+        "kind": "signal",
+        "basis_source_ids": [
+          "web-site-002"
+        ],
+        "supporting_fact_ids": [
+          "profile:markets:0",
+          "org:5"
+        ]
+      }
+    ],
+    "opportunities": [
+      {
+        "text": "Hipoteza do sprawdzenia: rozwiązanie wspierające projektowanie lub produkcję mogłoby być wartościowe, jeśli ograniczałoby czas i koszt przejścia od dokumentacji klienta do gotowego profilu.",
+        "kind": "opportunity",
+        "basis_source_ids": [
+          "web-site-001"
+        ],
+        "supporting_fact_ids": [
+          "profile:models:0"
+        ]
+      },
+      {
+        "text": "Hipoteza do sprawdzenia: rozmowa o obsłudze wielu rynków eksportowych może ujawnić potrzebę standaryzacji oferty, dokumentacji lub procesów handlowych, ale dostępne fakty nie potwierdzają występowania takich potrzeb.",
+        "kind": "opportunity",
+        "basis_source_ids": [
+          "web-site-002"
+        ],
+        "supporting_fact_ids": [
+          "profile:markets:0",
+          "org:5"
+        ]
+      }
+    ]
+  },
+  "discovery_questions": [
+    "Które grupy produktów są dziś priorytetem dla wzrostu i jak różnią się ich zastosowania oraz wymagania odbiorców?",
+    "Jak wygląda typowy proces od otrzymania dokumentacji klienta lub briefu do zatwierdzenia i uruchomienia produkcji?",
+    "Jakie kryteria decydują o tym, że projekt profilu specjalnego jest dla MFO atrakcyjny pod względem technicznym i ekonomicznym?",
+    "Jak rozkłada się sprzedaż eksportowa między rynki i grupy produktowe, i które kryteria wyznaczają priorytet rozwoju poszczególnych rynków?",
+    "Jakie cele i mierniki mają największe znaczenie dla dalszego rozwoju oferty konstrukcji wsporczych do PV?",
+    "Jakie obszary działalności mają największy wpływ na rentowność i jakie działania są obecnie rozważane, by ją poprawić?"
+  ],
+  "information_gaps": [
+    {
+      "area": "Web acquisition",
+      "description": "External read failed (en.wikipedia.org): Page returned HTTP 429",
+      "kind": "source_failure"
+    },
+    {
+      "area": "Web acquisition",
+      "description": "External read failed (pl.wikipedia.org): Page returned HTTP 429",
+      "kind": "source_failure"
+    },
+    {
+      "area": "employees",
+      "description": "Downgraded organizational claim: Undated employment claim: cited quote lacks reporting date or period (marketing counter cannot be published as verified headcount).",
+      "kind": "uncertain"
+    },
+    {
+      "area": "management",
+      "description": "Downgraded organizational claim: Entity mismatch: quote explicitly names a different entity (ASCON).",
+      "kind": "uncertain"
+    },
+    {
+      "area": "Market event (Zwyczajne Walne Zgromadzenie MFO S.A.)",
+      "description": "Downgraded event to UNCERTAIN: Entity mismatch: quote explicitly names a different entity (Walne Zgromadzenie MFO).",
+      "kind": "uncertain"
+    },
+    {
+      "area": "Synthesis safety",
+      "description": "Filtered unverified item in financial_interpretation: unverified financial figure (685,495 mln).",
+      "kind": "ai_limited"
+    },
+    {
+      "area": "Finanse",
+      "description": "Dostępne dane finansowe nie pokazują struktury przychodów ani marż według produktów, klientów lub rynków.",
+      "kind": "missing_data"
+    },
+    {
+      "area": "Eksport",
+      "description": "Źródła podają liczbę rynków eksportowych i udział eksportu, ale nie wskazują ich nazw, koncentracji ani dynamiki.",
+      "kind": "missing_data"
+    },
+    {
+      "area": "Organizacja",
+      "description": "Nie ma tu zweryfikowanych informacji o liczbie pracowników ani szczegółowym składzie zarządu.",
+      "kind": "uncertain"
+    }
+  ],
+  "sources": [
+    {
+      "source_id": "mf-vat-8371605871-20261218T153755219889Z",
+      "title": "Ministerstwo Finansów — Wykaz podatników VAT",
+      "url": "https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/8371605871?date=2026-12-18",
+      "retrieved_at": "2026-12-18T15:37:55.219889Z",
+      "kind": "registry_mf",
+      "full_text": true,
+      "final_url": "https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/8371605871?date=2026-12-18",
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "fc2c246c064e4327f2459997b689234680b0cbac9c3e4128bc58324d0707d95e",
+      "archive_file": "sources/mf-vat-8371605871-20261218T153755219889Z.txt"
+    },
+    {
+      "source_id": "krs-p-0000399598-20261218T153755428089Z",
+      "title": "Ministerstwo Sprawiedliwości — KRS Open API (Rejestr P)",
+      "url": "https://api-krs.ms.gov.pl/api/krs/OdpisAktualny/0000399598?rejestr=P&format=json",
+      "retrieved_at": "2026-12-18T15:37:55.428089Z",
+      "kind": "registry_krs",
+      "full_text": true,
+      "final_url": null,
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "8e2650b8f20bb79b3477f11efeb7716edd57d9fb5eff18cc37caebf9f8749980",
+      "archive_file": "sources/krs-p-0000399598-20261218T153755428089Z.txt"
+    },
+    {
+      "source_id": "web-site-001",
+      "title": "Producent Profili Stalowych, Kształtowniki Zimnogięte, Wzmocnienia Okienne",
+      "url": "https://www.mfo.pl/",
+      "retrieved_at": "2026-12-18T15:37:56.207387Z",
+      "kind": "official_website",
+      "full_text": true,
+      "final_url": "https://www.mfo.pl/pl",
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "a308e0eb0f6499e86a86e8fe77c47ec1cb2e05f915e0d10dc1eff17ca86ccfc8",
+      "archive_file": "sources/web-site-001.txt"
+    },
+    {
+      "source_id": "web-site-002",
+      "title": "MFO S.A. jest Liderem na Rynku Zimnogiętych Profili Specjalnych",
+      "url": "https://www.mfo.pl/pl/o-firmie",
+      "retrieved_at": "2026-12-18T15:37:56.207493Z",
+      "kind": "official_website",
+      "full_text": true,
+      "final_url": "https://www.mfo.pl/pl/o-firmie",
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "fa10e13fe81d268bedc6687f6700f8479ce42e21d88dfa820326ae0c6ced10b6",
+      "archive_file": "sources/web-site-002.txt"
+    },
+    {
+      "source_id": "web-site-003",
+      "title": "Kształtowniki stalowe dla systemów fotowoltaicznych.",
+      "url": "https://www.mfo.pl/pl/profile-stalowe/fotowoltaika",
+      "retrieved_at": "2026-12-18T15:37:56.207543Z",
+      "kind": "official_website",
+      "full_text": true,
+      "final_url": "https://www.mfo.pl/pl/profile-stalowe/fotowoltaika",
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "7146a5be76f8410cbfb7b497de6b6392001ac56f062cd0d71cffb7fb30ad0e18",
+      "archive_file": "sources/web-site-003.txt"
+    },
+    {
+      "source_id": "web-site-004",
+      "title": "Relacje Inwestorskie - MFO S.A. spółka notowana na GPW",
+      "url": "https://www.mfo.pl/pl/relacje-inwestorskie",
+      "retrieved_at": "2026-12-18T15:37:56.207600Z",
+      "kind": "official_website",
+      "full_text": true,
+      "final_url": "https://www.mfo.pl/pl/relacje-inwestorskie",
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "4341bec15edc4903934c222715c3a238ec49f9b2b4f8ad45e2f92c0737bc88cb",
+      "archive_file": "sources/web-site-004.txt"
+    },
+    {
+      "source_id": "web-page-005",
+      "title": "My Fantasy Online 3 - Polska gra MMORPG",
+      "url": "https://mfo3.pl/",
+      "retrieved_at": "2026-12-18T15:37:56.532897Z",
+      "kind": "web_page",
+      "full_text": true,
+      "final_url": "https://mfo3.pl/",
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "6eb31a95e0b52805a230edc915b8d7b64671b0a329627d2b233d9d3890a4dd17",
+      "archive_file": "sources/web-page-005.txt"
+    },
+    {
+      "source_id": "web-page-006",
+      "title": "My Fantasy Online - Polskie gry MMORPG",
+      "url": "https://www.my-fantasy.net/",
+      "retrieved_at": "2026-12-18T15:37:56.532959Z",
+      "kind": "web_page",
+      "full_text": true,
+      "final_url": "https://www.my-fantasy.net/",
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "7e901f5aa064b57c0ba6f525c75b0930f99196423006422c76ac55a5bb06059e",
+      "archive_file": "sources/web-page-006.txt"
+    },
+    {
+      "source_id": "web-page-007",
+      "title": "MFO SA (MFO) - Notowania GPW - Giełda - Bankier.pl",
+      "url": "https://www.bankier.pl/inwestowanie/profile/quote.html?symbol=MFO",
+      "retrieved_at": "2026-12-18T15:37:56.533007Z",
+      "kind": "web_page",
+      "full_text": true,
+      "final_url": "https://www.bankier.pl/inwestowanie/profile/quote.html?symbol=MFO",
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "223c16389e9ad03dfb4e55eee7c84e9fb4444cfe52f3b2b454b770d54760218f",
+      "archive_file": "sources/web-page-007.txt"
+    },
+    {
+      "source_id": "web-snip-008",
+      "title": "O - Wikipedia",
+      "url": "https://en.wikipedia.org/wiki/O",
+      "retrieved_at": "2026-12-18T15:37:56.533030Z",
+      "kind": "web_search",
+      "full_text": false,
+      "final_url": "https://en.wikipedia.org/wiki/O",
+      "fetch_status": "snippet_only",
+      "truncated": false,
+      "content_sha256": "2dea0d91d97cf3db42d82811f2792f214934b3b8619838b9f0f4dff784d35ba1",
+      "archive_file": "sources/web-snip-008.txt"
+    },
+    {
+      "source_id": "web-snip-009",
+      "title": "Ó – Wikipedia, wolna encyklopedia",
+      "url": "https://pl.wikipedia.org/wiki/%C3%93",
+      "retrieved_at": "2026-12-18T15:37:56.533049Z",
+      "kind": "web_search",
+      "full_text": false,
+      "final_url": "https://pl.wikipedia.org/wiki/%C3%93",
+      "fetch_status": "snippet_only",
+      "truncated": false,
+      "content_sha256": "2f4312e610d85215da2deb83c281c08521aa1207a2feeb2a269dd39eaa19a0a4",
+      "archive_file": "sources/web-snip-009.txt"
+    },
+    {
+      "source_id": "web-snip-010",
+      "title": "Ó - Wikipedia",
+      "url": "https://en.wikipedia.org/wiki/%C3%93",
+      "retrieved_at": "2026-12-18T15:37:56.533071Z",
+      "kind": "web_search",
+      "full_text": false,
+      "final_url": "https://en.wikipedia.org/wiki/%C3%93",
+      "fetch_status": "snippet_only",
+      "truncated": false,
+      "content_sha256": "48a86d16cbecc77da580d8e949e3cf5d8403f6b865c598ec428c407bf012bc78",
+      "archive_file": "sources/web-snip-010.txt"
+    },
+    {
+      "source_id": "web-page-011",
+      "title": "Poczta - Najlepsza Poczta, największe załączniki - o2",
+      "url": "https://poczta.o2.pl/d/",
+      "retrieved_at": "2026-12-18T15:37:56.533095Z",
+      "kind": "web_page",
+      "full_text": true,
+      "final_url": "https://poczta.o2.pl/login/login.html",
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "089a49f99a1cbd8aaa1c6d57357dbd2804c8d2525bcc516f88be9c75d8f9c247",
+      "archive_file": "sources/web-page-011.txt"
+    }
+  ],
+  "limitations": [
+    "Facts marked SUPPORTED are backed by cited retrieved sources and deterministic quote/field checks.",
+    "AI Executive Summary, Signals, Opportunity Hypotheses, and Discovery Questions are analytical synthesis, not verified registry facts."
+  ],
+  "completeness": {
+    "status": "partial",
+    "supported_fields": 14,
+    "uncertain_fields": 3,
+    "unknown_fields": 0,
+    "total_fields": 15,
+    "missing_fields": [
+      "address"
+    ]
+  },
+  "execution": {
+    "model": "openai-codex:gpt-6-luna",
+    "model_requests": 4,
+    "input_tokens": 27035,
+    "output_tokens": 5400,
+    "cost_usd": null,
+    "duration_ms": 104316,
+    "search_provider": "bing",
+    "pages_fetched": 8,
+    "search_results": 20,
+    "ai_status": "ok",
+    "execution_stage": "DEEP_COMPLETE",
+    "snapshot_run_id": null,
+    "verification_status": "ok",
+    "verification_requests": 1,
+    "verification_duration_ms": 14860,
+    "verification_accepted": 14,
+    "verification_rejected_or_downgraded": 0,
+    "verification_reasons": [],
+    "synthesis_stage": "SYNTHESIS_PARTIAL",
+    "synthesis_verification_status": "ok",
+    "synthesis_accepted": 20,
+    "synthesis_rejected": 1,
+    "synthesis_rejection_reasons": [
+      "financial_interpretation:0: pre-gate unverified financial figure (685,495 mln)"
+    ],
+    "stage_telemetry": {
+      "extraction": {
+        "status": "ok",
+        "duration_ms": 36847,
+        "requests": 1,
+        "input_tokens": 9427,
+        "output_tokens": 1897,
+        "cost_usd": null
+      },
+      "evidence_verification": {
+        "status": "ok",
+        "duration_ms": 14860,
+        "requests": 1,
+        "input_tokens": 7443,
+        "output_tokens": 779,
+        "accepted": 14,
+        "downgraded": 0,
+        "cost_usd": null
+      },
+      "synthesis": {
+        "status": "ok",
+        "duration_ms": 34976,
+        "requests": 1,
+        "input_tokens": 4972,
+        "output_tokens": 1898,
+        "cost_usd": null
+      },
+      "synthesis_pregate": {
+        "passed_items": 20,
+        "pre_rejected": 1,
+        "topic_overlap_flagged_items": 0
+      },
+      "synthesis_verification": {
+        "status": "ok",
+        "duration_ms": 15898,
+        "requests": 1,
+        "input_tokens": 5193,
+        "output_tokens": 826,
+        "accepted": 20,
+        "rejected": 1,
+        "cost_usd": null
+      }
+    }
+  }
+}

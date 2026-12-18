@@ -1,0 +1,225 @@
+{
+  "schema_version": "1.0",
+  "run_id": "20261217T175255342026Z-58b54ba8",
+  "nip": "5272523080",
+  "generated_at": "2026-12-17T17:52:55.758719Z",
+  "company_name": "LUX MED SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ",
+  "facts": [
+    {
+      "state": "supported",
+      "value": "LUX MED SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ",
+      "evidence": [
+        {
+          "source_id": "mf-vat-5272523080-20261217T175255451980Z",
+          "excerpt": "name: \"LUX MED SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ\""
+        },
+        {
+          "source_id": "krs-p-0000265353-20261217T175255751628Z",
+          "excerpt": "danePodmiotu.nazwa: \"LUX MED SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ\""
+        }
+      ],
+      "reason": null,
+      "key": "legal_name",
+      "label": "Legal name"
+    },
+    {
+      "state": "supported",
+      "value": "5272523080",
+      "evidence": [
+        {
+          "source_id": "mf-vat-5272523080-20261217T175255451980Z",
+          "excerpt": "nip: \"5272523080\""
+        },
+        {
+          "source_id": "krs-p-0000265353-20261217T175255751628Z",
+          "excerpt": "danePodmiotu.identyfikatory.nip: \"5272523080\""
+        }
+      ],
+      "reason": null,
+      "key": "nip",
+      "label": "NIP"
+    },
+    {
+      "state": "supported",
+      "value": "140723603",
+      "evidence": [
+        {
+          "source_id": "mf-vat-5272523080-20261217T175255451980Z",
+          "excerpt": "regon: \"140723603\""
+        },
+        {
+          "source_id": "krs-p-0000265353-20261217T175255751628Z",
+          "excerpt": "danePodmiotu.identyfikatory.regon: \"14072360300000\""
+        }
+      ],
+      "reason": null,
+      "key": "regon",
+      "label": "REGON"
+    },
+    {
+      "state": "supported",
+      "value": "0000265353 (Rejestr P)",
+      "evidence": [
+        {
+          "source_id": "mf-vat-5272523080-20261217T175255451980Z",
+          "excerpt": "krs: \"0000265353\""
+        },
+        {
+          "source_id": "krs-p-0000265353-20261217T175255751628Z",
+          "excerpt": "naglowekA.numerKRS: \"0000265353\""
+        }
+      ],
+      "reason": null,
+      "key": "krs",
+      "label": "KRS"
+    },
+    {
+      "state": "supported",
+      "value": "SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ",
+      "evidence": [
+        {
+          "source_id": "krs-p-0000265353-20261217T175255751628Z",
+          "excerpt": "danePodmiotu.formaPrawna: \"SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ\""
+        }
+      ],
+      "reason": null,
+      "key": "legal_form",
+      "label": "Legal form"
+    },
+    {
+      "state": "supported",
+      "value": "VAT: Czynny; KRS active entry #157 (2026-09-30); M&A/transformation history in KRS dzial6",
+      "evidence": [
+        {
+          "source_id": "mf-vat-5272523080-20261217T175255451980Z",
+          "excerpt": "statusVat: \"Czynny\""
+        },
+        {
+          "source_id": "krs-p-0000265353-20261217T175255751628Z",
+          "excerpt": "naglowekA.dataOstatniegoWpisu: \"2026-09-30\""
+        }
+      ],
+      "reason": null,
+      "key": "activity_status",
+      "label": "Activity & registry status"
+    },
+    {
+      "state": "supported",
+      "value": "SZTURMOWA 2, 02-678 WARSZAWA",
+      "evidence": [
+        {
+          "source_id": "mf-vat-5272523080-20261217T175255451980Z",
+          "excerpt": "residenceAddress: \"SZTURMOWA 2, 02-678 WARSZAWA\""
+        },
+        {
+          "source_id": "krs-p-0000265353-20261217T175255751628Z",
+          "excerpt": "siedzibaIAdres.adres: \"UL. SZTURMOWA 2, 02-678 WARSZAWA\""
+        }
+      ],
+      "reason": null,
+      "key": "address",
+      "label": "Registered address"
+    },
+    {
+      "state": "supported",
+      "value": "WARSZAWA (woj. MAZOWIECKIE)",
+      "evidence": [
+        {
+          "source_id": "krs-p-0000265353-20261217T175255751628Z",
+          "excerpt": "siedzibaIAdres.siedziba: \"WARSZAWA (woj. MAZOWIECKIE)\""
+        }
+      ],
+      "reason": null,
+      "key": "location",
+      "label": "Registered city & region"
+    },
+    {
+      "state": "supported",
+      "value": "86.21.Z — PRAKTYKA LEKARSKA OGÓLNA (+ 9 secondary PKD codes in KRS)",
+      "evidence": [
+        {
+          "source_id": "krs-p-0000265353-20261217T175255751628Z",
+          "excerpt": "dzial3.przedmiotPrzewazajacejDzialalnosci: \"86.21.Z — PRAKTYKA LEKARSKA OGÓLNA\""
+        }
+      ],
+      "reason": null,
+      "key": "pkd",
+      "label": "Business activity (PKD / KRS)"
+    },
+    {
+      "state": "supported",
+      "value": "KRS registration: 2006-10-05; VAT legal date (MF): 2006-11-10",
+      "evidence": [
+        {
+          "source_id": "krs-p-0000265353-20261217T175255751628Z",
+          "excerpt": "naglowekA.dataRejestracjiWKRS: \"2006-10-05\""
+        },
+        {
+          "source_id": "mf-vat-5272523080-20261217T175255451980Z",
+          "excerpt": "registrationLegalDate: \"2006-11-10\""
+        }
+      ],
+      "reason": null,
+      "key": "registration_dates",
+      "label": "Registration dates"
+    },
+    {
+      "state": "supported",
+      "value": "https://www.luxmed.pl",
+      "evidence": [
+        {
+          "source_id": "krs-p-0000265353-20261217T175255751628Z",
+          "excerpt": "siedzibaIAdres.adresStronyInternetowej: \"WWW.LUXMED.PL\""
+        }
+      ],
+      "reason": null,
+      "key": "website",
+      "label": "Official website"
+    },
+    {
+      "state": "supported",
+      "value": "Share capital: 676123500,00 PLN; Latest annual report filed: OD 01.01.2025 DO 31.12.2025 (filed 16.06.2026)",
+      "evidence": [
+        {
+          "source_id": "krs-p-0000265353-20261217T175255751628Z",
+          "excerpt": "dzial1.kapital.wysokoscKapitaluZakladowego: \"676123500,00 PLN\""
+        },
+        {
+          "source_id": "krs-p-0000265353-20261217T175255751628Z",
+          "excerpt": "dzial3.wzmiankaOZlozeniuRocznegoSprawozdaniaFinansowego: \"OD 01.01.2025 DO 31.12.2025 (filed 16.06.2026)\""
+        }
+      ],
+      "reason": null,
+      "key": "capital_and_filings",
+      "label": "Capital & latest KRS filing"
+    }
+  ],
+  "sources": [
+    {
+      "source_id": "mf-vat-5272523080-20261217T175255451980Z",
+      "title": "Ministerstwo Finansów — Wykaz podatników VAT",
+      "url": "https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/5272523080?date=2026-12-17",
+      "retrieved_at": "2026-12-17T17:52:55.451980Z",
+      "kind": "registry_mf"
+    },
+    {
+      "source_id": "krs-p-0000265353-20261217T175255751628Z",
+      "title": "Ministerstwo Sprawiedliwości — KRS Open API (Rejestr P)",
+      "url": "https://api-krs.ms.gov.pl/api/krs/OdpisAktualny/0000265353?rejestr=P&format=json",
+      "retrieved_at": "2026-12-17T17:52:55.751628Z",
+      "kind": "registry_krs"
+    }
+  ],
+  "completeness": {
+    "status": "complete",
+    "supported_fields": 12,
+    "uncertain_fields": 0,
+    "unknown_fields": 0,
+    "total_fields": 12,
+    "missing_fields": []
+  },
+  "limitations": [
+    "Authoritative registry sources queried: Polish Ministry of Finance VAT register (wykazpodatnikowvat.mf.gov.pl) and Ministry of Justice KRS Open API (api-krs.ms.gov.pl).",
+    "SUPPORTED means verified directly from an authoritative retrieved registry field; UNCERTAIN indicates a cross-source conflict or risk flag; UNKNOWN means the source does not supply the field."
+  ]
+}

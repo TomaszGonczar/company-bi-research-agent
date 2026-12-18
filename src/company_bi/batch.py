@@ -25,6 +25,7 @@ from company_bi.models import (
 from company_bi.nip import InvalidNIP, validate_nip
 from company_bi.registry import RegistryLookupError, lookup_company
 from company_bi.renderer import render_json, render_markdown
+from company_bi.report import csv_safe_cell
 
 SUMMARY_COLUMNS = (
     "row_number",
@@ -164,26 +165,32 @@ def _write_summary(path: Path, results: list[BatchResult]) -> None:
                 writer.writerow(
                     {
                         "row_number": result.row_number,
-                        "input_nip": result.input_nip,
-                        "nip": result.nip or "",
-                        "status": result.status,
-                        "json_path": result.json_path or "",
-                        "markdown_path": result.markdown_path or "",
-                        "reason": result.reason or "",
-                        "completed_at": result.completed_at.isoformat(),
-                        "legal_name": profile.identity.legal_name.value
-                        if profile and profile.identity.legal_name.state == "supported"
-                        else "",
+                        "input_nip": csv_safe_cell(result.input_nip),
+                        "nip": csv_safe_cell(result.nip or ""),
+                        "status": csv_safe_cell(result.status),
+                        "json_path": csv_safe_cell(result.json_path or ""),
+                        "markdown_path": csv_safe_cell(result.markdown_path or ""),
+                        "reason": csv_safe_cell(result.reason or ""),
+                        "completed_at": csv_safe_cell(result.completed_at.isoformat()),
+                        "legal_name": csv_safe_cell(
+                            profile.identity.legal_name.value
+                            if profile and profile.identity.legal_name.state == "supported"
+                            else ""
+                        ),
                         "supported_count": supported if supported is not None else "",
                         "uncertain_count": uncertain if uncertain is not None else "",
                         "unknown_count": unknown if unknown is not None else "",
                         "searches": diagnostics.searches if diagnostics else "",
                         "page_reads": diagnostics.page_reads if diagnostics else "",
                         "duration_seconds": diagnostics.duration_seconds if diagnostics else "",
-                        "error_code": result.error_code or "",
+                        "error_code": csv_safe_cell(result.error_code or ""),
                     }
                 )
         os.replace(temporary, path)
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
     finally:
         temporary.unlink(missing_ok=True)
 
