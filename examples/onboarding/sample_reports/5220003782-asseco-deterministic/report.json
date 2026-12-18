@@ -1,0 +1,507 @@
+{
+  "schema_version": "2.0",
+  "run_id": "20261218T153948402416Z-ee0ee01d",
+  "nip": "5220003782",
+  "generated_at": "2026-12-18T15:39:52.090688Z",
+  "company_name": "\"ASSECO POLAND\" SPÓŁKA AKCYJNA",
+  "executive_summary": "\"ASSECO POLAND\" SPÓŁKA AKCYJNA (NIP 5220003782, KRS 0000033391 (Rejestr P), REGON 010334578), forma prawna: SPÓŁKA AKCYJNA, PKD: 62.10.B — POZOSTAŁA DZIAŁALNOŚĆ W ZAKRESIE PROGRAMOWANIA (+ 9 secondary PKD codes). Registered KRS activity: 62.10.B — POZOSTAŁA DZIAŁALNOŚĆ W ZAKRESIE PROGRAMOWANIA. Podsumowanie deterministyczne na podstawie zweryfikowanych faktów (AI disabled by caller (--no-ai)); niezweryfikowana narracja AI została ograniczona lub pominięta.",
+  "key_observations": [],
+  "identity": [
+    {
+      "state": "supported",
+      "value": "\"ASSECO POLAND\" SPÓŁKA AKCYJNA",
+      "evidence": [
+        {
+          "source_id": "mf-vat-5220003782-20261218T153948517966Z",
+          "excerpt": "name: \"\\\"ASSECO POLAND\\\" SPÓŁKA AKCYJNA\""
+        },
+        {
+          "source_id": "krs-p-0000033391-20261218T153948733619Z",
+          "excerpt": "danePodmiotu.nazwa: \"ASSECO POLAND SPÓŁKA AKCYJNA\""
+        }
+      ],
+      "reason": null,
+      "key": "legal_name",
+      "label": "Legal name"
+    },
+    {
+      "state": "supported",
+      "value": "5220003782",
+      "evidence": [
+        {
+          "source_id": "mf-vat-5220003782-20261218T153948517966Z",
+          "excerpt": "nip: \"5220003782\""
+        },
+        {
+          "source_id": "krs-p-0000033391-20261218T153948733619Z",
+          "excerpt": "danePodmiotu.identyfikatory.nip: \"5220003782\""
+        }
+      ],
+      "reason": null,
+      "key": "nip",
+      "label": "NIP"
+    },
+    {
+      "state": "supported",
+      "value": "010334578",
+      "evidence": [
+        {
+          "source_id": "mf-vat-5220003782-20261218T153948517966Z",
+          "excerpt": "regon: \"010334578\""
+        },
+        {
+          "source_id": "krs-p-0000033391-20261218T153948733619Z",
+          "excerpt": "identyfikatory.regon: \"01033457800000\""
+        }
+      ],
+      "reason": null,
+      "key": "regon",
+      "label": "REGON"
+    },
+    {
+      "state": "supported",
+      "value": "0000033391 (Rejestr P)",
+      "evidence": [
+        {
+          "source_id": "mf-vat-5220003782-20261218T153948517966Z",
+          "excerpt": "krs: \"0000033391\""
+        },
+        {
+          "source_id": "krs-p-0000033391-20261218T153948733619Z",
+          "excerpt": "numerKRS: \"0000033391\""
+        }
+      ],
+      "reason": null,
+      "key": "krs",
+      "label": "KRS"
+    },
+    {
+      "state": "supported",
+      "value": "SPÓŁKA AKCYJNA",
+      "evidence": [
+        {
+          "source_id": "krs-p-0000033391-20261218T153948733619Z",
+          "excerpt": "formaPrawna: \"SPÓŁKA AKCYJNA\""
+        }
+      ],
+      "reason": null,
+      "key": "legal_form",
+      "label": "Legal form"
+    },
+    {
+      "state": "supported",
+      "value": "VAT: Czynny; KRS active entry #178 (2026-06-30); M&A/transformation history in dzial6",
+      "evidence": [
+        {
+          "source_id": "mf-vat-5220003782-20261218T153948517966Z",
+          "excerpt": "statusVat: \"Czynny\""
+        },
+        {
+          "source_id": "krs-p-0000033391-20261218T153948733619Z",
+          "excerpt": "dataOstatniegoWpisu: \"2026-06-30\""
+        }
+      ],
+      "reason": null,
+      "key": "activity_status",
+      "label": "Activity & registry status"
+    },
+    {
+      "state": "supported",
+      "value": "OLCHOWA 14, 35-322 RZESZÓW",
+      "evidence": [
+        {
+          "source_id": "mf-vat-5220003782-20261218T153948517966Z",
+          "excerpt": "residenceAddress: \"OLCHOWA 14, 35-322 RZESZÓW\""
+        },
+        {
+          "source_id": "krs-p-0000033391-20261218T153948733619Z",
+          "excerpt": "siedzibaIAdres.adres: \"OLCHOWA 14, 35-322 RZESZÓW\""
+        }
+      ],
+      "reason": null,
+      "key": "address",
+      "label": "Registered address"
+    },
+    {
+      "state": "supported",
+      "value": "62.10.B — POZOSTAŁA DZIAŁALNOŚĆ W ZAKRESIE PROGRAMOWANIA (+ 9 secondary PKD codes)",
+      "evidence": [
+        {
+          "source_id": "krs-p-0000033391-20261218T153948733619Z",
+          "excerpt": "przedmiotPrzewazajacejDzialalnosci: \"62.10.B — POZOSTAŁA DZIAŁALNOŚĆ W ZAKRESIE PROGRAMOWANIA\""
+        }
+      ],
+      "reason": null,
+      "key": "pkd",
+      "label": "Primary PKD / KRS activity"
+    },
+    {
+      "state": "supported",
+      "value": "https://www.asseco.pl/",
+      "evidence": [
+        {
+          "source_id": "krs-p-0000033391-20261218T153948733619Z",
+          "excerpt": "adresStronyInternetowej: \"WWW.ASSECO.PL\""
+        }
+      ],
+      "reason": null,
+      "key": "website",
+      "label": "Official website"
+    }
+  ],
+  "business_profile": {
+    "what_company_does": {
+      "state": "supported",
+      "value": "Registered KRS activity: 62.10.B — POZOSTAŁA DZIAŁALNOŚĆ W ZAKRESIE PROGRAMOWANIA",
+      "evidence": [
+        {
+          "source_id": "krs-p-0000033391-20261218T153948733619Z",
+          "excerpt": "krs_activity: \"62.10.B — POZOSTAŁA DZIAŁALNOŚĆ W ZAKRESIE PROGRAMOWANIA\""
+        }
+      ],
+      "reason": null,
+      "key": "what_company_does",
+      "label": "What the company does"
+    },
+    "products_services": [],
+    "industries": [],
+    "customer_segments": [],
+    "markets": [],
+    "business_model": []
+  },
+  "financial_intelligence": {
+    "facts": [
+      {
+        "metric": "Share capital (kapitał zakładowy)",
+        "period": "KRS snapshot 2026-11-30",
+        "value": "83000303,00 PLN",
+        "currency": "PLN",
+        "state": "supported",
+        "evidence": [
+          {
+            "source_id": "krs-p-0000033391-20261218T153948733619Z",
+            "excerpt": "wysokoscKapitaluZakladowego: \"83000303,00 PLN\""
+          }
+        ],
+        "reason": null
+      },
+      {
+        "metric": "Latest annual financial report filed in KRS",
+        "period": "OD 01.01.2025 DO 31.12.2025 (filed 30.06.2026)",
+        "value": "Filed (metadata only; amounts in RDF XML/PDF)",
+        "currency": null,
+        "state": "supported",
+        "evidence": [
+          {
+            "source_id": "krs-p-0000033391-20261218T153948733619Z",
+            "excerpt": "wzmiankaOZlozeniuRocznegoSprawozdaniaFinansowego: \"OD 01.01.2025 DO 31.12.2025 (filed 30.06.2026)\""
+          }
+        ],
+        "reason": null
+      }
+    ],
+    "interpretation": [],
+    "gaps": [
+      "No verified revenue, net result, or profitability figures with explicit period and verbatim quote were found in retrieved HTML/web sources."
+    ]
+  },
+  "organizational_intelligence": {
+    "facts": [
+      {
+        "state": "supported",
+        "value": "ZARZĄD (12): PREZES ZARZĄDU, WICEPREZES ZARZĄDU",
+        "evidence": [
+          {
+            "source_id": "krs-p-0000033391-20261218T153948733619Z",
+            "excerpt": "dzial2.reprezentacja: \"ZARZĄD (12): PREZES ZARZĄDU, WICEPREZES ZARZĄDU\""
+          }
+        ],
+        "reason": null,
+        "key": "management_krs",
+        "label": "Governance & board structure (KRS)"
+      },
+      {
+        "state": "supported",
+        "value": "DO REPREZENTOWANIA SPÓŁKI UPOWAŻNIENI SĄ: PREZES ZARZĄDU SAMODZIELNIE, DWAJ WICEPREZESI LUB WICEPREZES DZIAŁAJĄCY ŁĄCZNIE Z INNYM CZŁONKIEM ZARZĄDU LUB WICEPREZES DZIAŁAJĄCY ŁĄCZNIE Z PROKURENTEM.",
+        "evidence": [
+          {
+            "source_id": "krs-p-0000033391-20261218T153948733619Z",
+            "excerpt": "dzial2.sposobReprezentacji: \"DO REPREZENTOWANIA SPÓŁKI UPOWAŻNIENI SĄ: PREZES ZARZĄDU SAMODZIELNIE, DWAJ WICEPREZESI LUB WICEPREZES DZIAŁAJĄCY ŁĄCZNIE Z INNYM CZŁONKIEM ZARZĄDU LUB WICEPREZES DZIAŁAJĄCY ŁĄCZNIE Z PROKURENTEM.\""
+          }
+        ],
+        "reason": null,
+        "key": "representation_rule",
+        "label": "Representation rule (KRS)"
+      },
+      {
+        "state": "supported",
+        "value": "RZESZÓW (woj. PODKARPACKIE)",
+        "evidence": [
+          {
+            "source_id": "krs-p-0000033391-20261218T153948733619Z",
+            "excerpt": "siedzibaIAdres.siedziba: \"RZESZÓW (woj. PODKARPACKIE)\""
+          }
+        ],
+        "reason": null,
+        "key": "registered_seat",
+        "label": "Registered seat (KRS)"
+      }
+    ],
+    "notes": []
+  },
+  "market_activity": {
+    "events": [],
+    "gaps": [
+      "No recent dated business news or expansion events were verified in retrieved sources."
+    ]
+  },
+  "signals_and_opportunities": {
+    "signals": [],
+    "opportunities": []
+  },
+  "discovery_questions": [
+    "Które obszary operacyjne lub linie produktów i usług generują obecnie największą część skali działalności spółki?",
+    "Jak wygląda typowy proces oceny i zakupu nowych rozwiązań po stronie operacyjnej oraz zarządczej?",
+    "Jakie priorytety rozwojowe i wyzwania są najważniejsze w horyzoncie najbliższych 12 miesięcy?",
+    "Jakie główne wskaźniki i wyniki finansowe są kluczowe przy ocenie priorytetów inwestycyjnych spółki?"
+  ],
+  "information_gaps": [
+    {
+      "area": "Web acquisition",
+      "description": "External read failed (pl.wikipedia.org): Page returned HTTP 429",
+      "kind": "source_failure"
+    },
+    {
+      "area": "AI synthesis",
+      "description": "AI disabled by caller (--no-ai)",
+      "kind": "ai_limited"
+    }
+  ],
+  "sources": [
+    {
+      "source_id": "mf-vat-5220003782-20261218T153948517966Z",
+      "title": "Ministerstwo Finansów — Wykaz podatników VAT",
+      "url": "https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/5220003782?date=2026-12-18",
+      "retrieved_at": "2026-12-18T15:39:48.517966Z",
+      "kind": "registry_mf",
+      "full_text": true,
+      "final_url": "https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/5220003782?date=2026-12-18",
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "abdb0b417442681af8455cb00737878d80dce817c652f8e4b32b51275a113f6c",
+      "archive_file": "sources/mf-vat-5220003782-20261218T153948517966Z.txt"
+    },
+    {
+      "source_id": "krs-p-0000033391-20261218T153948733619Z",
+      "title": "Ministerstwo Sprawiedliwości — KRS Open API (Rejestr P)",
+      "url": "https://api-krs.ms.gov.pl/api/krs/OdpisAktualny/0000033391?rejestr=P&format=json",
+      "retrieved_at": "2026-12-18T15:39:48.733619Z",
+      "kind": "registry_krs",
+      "full_text": true,
+      "final_url": null,
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "be0c956c28aa36d7faa00b27054ff6463827a4453f09ac64f6f067687393bb37",
+      "archive_file": "sources/krs-p-0000033391-20261218T153948733619Z.txt"
+    },
+    {
+      "source_id": "web-site-001",
+      "title": "Asseco Poland - Technologia dla biznesu, rozwiązania dla ludzi.",
+      "url": "https://www.asseco.pl/",
+      "retrieved_at": "2026-12-18T15:39:51.595990Z",
+      "kind": "official_website",
+      "full_text": true,
+      "final_url": "https://pl.asseco.com/",
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "0cd57f5f8cbacb2eae5d5bd99f187daefaea75a1a44910096b972b42cde647a1",
+      "archive_file": "sources/web-site-001.txt"
+    },
+    {
+      "source_id": "web-site-002",
+      "title": "Kontakt - Asseco Poland - Technology for business, Solutions for people.",
+      "url": "https://pl.asseco.com/kontakt",
+      "retrieved_at": "2026-12-18T15:39:51.596088Z",
+      "kind": "official_website",
+      "full_text": true,
+      "final_url": "https://pl.asseco.com/kontakt",
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "b48c28054398cb8467dac11083e1cd58f8b577265fc2a3319a4e69e6cf8de539",
+      "archive_file": "sources/web-site-002.txt"
+    },
+    {
+      "source_id": "web-site-003",
+      "title": "Telekomunikacja - Usługi dodane - Asseco Poland - Technology for business, Solutions for people.",
+      "url": "https://pl.asseco.com/sektory/telekomunikacja/uslugi-dodane/",
+      "retrieved_at": "2026-12-18T15:39:51.596136Z",
+      "kind": "official_website",
+      "full_text": true,
+      "final_url": "https://pl.asseco.com/sektory/telekomunikacja/uslugi-dodane/",
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "fd06b2cb070295770811eb20fd0262802b55ce8fdb864167cdf22f2cc32e8c73",
+      "archive_file": "sources/web-site-003.txt"
+    },
+    {
+      "source_id": "web-site-004",
+      "title": "Kariera - Asseco Poland - Technologia dla biznesu, rozwiązania dla ludzi.",
+      "url": "https://pl.asseco.com/kariera/",
+      "retrieved_at": "2026-12-18T15:39:51.596196Z",
+      "kind": "official_website",
+      "full_text": true,
+      "final_url": "https://pl.asseco.com/kariera",
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "43987730cbb7225e3f541420817fcae04a9d1efda6a4130a567b0ea59f3fa3b1",
+      "archive_file": "sources/web-site-004.txt"
+    },
+    {
+      "source_id": "web-page-005",
+      "title": "Asseco Group",
+      "url": "https://asseco.com/",
+      "retrieved_at": "2026-12-18T15:39:52.065947Z",
+      "kind": "web_page",
+      "full_text": true,
+      "final_url": "https://asseco.com/",
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "351632590a562c2c242f7f08e91185c06e6e73667e5b5e2100f60d839a332082",
+      "archive_file": "sources/web-page-005.txt"
+    },
+    {
+      "source_id": "web-page-006",
+      "title": "Grupa - Asseco Poland - Technologia dla biznesu, rozwiązania dla ludzi.",
+      "url": "https://pl.asseco.com/grupa",
+      "retrieved_at": "2026-12-18T15:39:52.066044Z",
+      "kind": "web_page",
+      "full_text": true,
+      "final_url": "https://pl.asseco.com/grupa",
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "507b0c308984a061ee31510e9c8b6827975dc993275bfca791bcc2ae835275ad",
+      "archive_file": "sources/web-page-006.txt"
+    },
+    {
+      "source_id": "web-snip-007",
+      "title": "Asseco Poland – Wikipedia, wolna encyklopedia",
+      "url": "https://pl.wikipedia.org/wiki/Asseco_Poland",
+      "retrieved_at": "2026-12-18T15:39:52.066074Z",
+      "kind": "web_search",
+      "full_text": false,
+      "final_url": "https://pl.wikipedia.org/wiki/Asseco_Poland",
+      "fetch_status": "snippet_only",
+      "truncated": false,
+      "content_sha256": "4f6e3ab60cc01f9f6f2fc5ac63ef52a869c83a904b73b75d7351b20fea90772e",
+      "archive_file": "sources/web-snip-007.txt"
+    },
+    {
+      "source_id": "web-page-008",
+      "title": "Asseco Data Systems - Twój partner w  cyfryzacji",
+      "url": "https://www.assecods.pl/",
+      "retrieved_at": "2026-12-18T15:39:52.066130Z",
+      "kind": "web_page",
+      "full_text": true,
+      "final_url": "https://www.assecods.pl/",
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "28540addd34c4b05f059839e0393447ea96907f4b098415e9035be38ff615461",
+      "archive_file": "sources/web-page-008.txt"
+    },
+    {
+      "source_id": "web-page-009",
+      "title": "O - Wikipedia",
+      "url": "https://en.wikipedia.org/wiki/O",
+      "retrieved_at": "2026-12-18T15:39:52.066213Z",
+      "kind": "web_page",
+      "full_text": true,
+      "final_url": "https://en.wikipedia.org/wiki/O",
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "de4eb986b7f78314fd0ffbfa1c18aa0d065e26029f241675473e89ce22ddb3c7",
+      "archive_file": "sources/web-page-009.txt"
+    },
+    {
+      "source_id": "web-snip-010",
+      "title": "Ó – Wikipedia, wolna encyklopedia",
+      "url": "https://pl.wikipedia.org/wiki/%C3%93",
+      "retrieved_at": "2026-12-18T15:39:52.066236Z",
+      "kind": "web_search",
+      "full_text": false,
+      "final_url": "https://pl.wikipedia.org/wiki/%C3%93",
+      "fetch_status": "snippet_only",
+      "truncated": false,
+      "content_sha256": "ca7917aac3efa79c58b80132b3863b1727055a459add67df5df1dded6d205497",
+      "archive_file": "sources/web-snip-010.txt"
+    },
+    {
+      "source_id": "web-snip-011",
+      "title": "Ó - Wikipedia",
+      "url": "https://en.wikipedia.org/wiki/%C3%93",
+      "retrieved_at": "2026-12-18T15:39:52.066257Z",
+      "kind": "web_search",
+      "full_text": false,
+      "final_url": "https://en.wikipedia.org/wiki/%C3%93",
+      "fetch_status": "snippet_only",
+      "truncated": false,
+      "content_sha256": "fc293a78d354611b1462589f2274e3576f2fad5af5fa98ab08e54c10dedb7b31",
+      "archive_file": "sources/web-snip-011.txt"
+    },
+    {
+      "source_id": "web-page-012",
+      "title": "Poczta - Najlepsza Poczta, największe załączniki - o2",
+      "url": "https://poczta.o2.pl/d/",
+      "retrieved_at": "2026-12-18T15:39:52.066292Z",
+      "kind": "web_page",
+      "full_text": true,
+      "final_url": "https://poczta.o2.pl/login/login.html",
+      "fetch_status": "http_200",
+      "truncated": false,
+      "content_sha256": "089a49f99a1cbd8aaa1c6d57357dbd2804c8d2525bcc516f88be9c75d8f9c247",
+      "archive_file": "sources/web-page-012.txt"
+    }
+  ],
+  "limitations": [
+    "Facts marked SUPPORTED are backed by cited retrieved sources and deterministic quote/field checks.",
+    "AI Executive Summary, Signals, Opportunity Hypotheses, and Discovery Questions are analytical synthesis, not verified registry facts."
+  ],
+  "completeness": {
+    "status": "partial",
+    "supported_fields": 11,
+    "uncertain_fields": 0,
+    "unknown_fields": 0,
+    "total_fields": 15,
+    "missing_fields": [
+      "products_services",
+      "industries_or_markets",
+      "financial_figures",
+      "market_events"
+    ]
+  },
+  "execution": {
+    "model": "deterministic-only",
+    "model_requests": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cost_usd": null,
+    "duration_ms": 3669,
+    "search_provider": "bing",
+    "pages_fetched": 9,
+    "search_results": 20,
+    "ai_status": "skipped",
+    "execution_stage": "DEEP_PARTIAL",
+    "snapshot_run_id": null,
+    "verification_status": "skipped",
+    "verification_requests": 0,
+    "verification_duration_ms": 0,
+    "verification_accepted": 0,
+    "verification_rejected_or_downgraded": 0,
+    "verification_reasons": [],
+    "synthesis_stage": "SYNTHESIS_SKIPPED",
+    "synthesis_verification_status": "skipped",
+    "synthesis_accepted": 0,
+    "synthesis_rejected": 0,
+    "synthesis_rejection_reasons": [],
+    "stage_telemetry": {}
+  }
+}

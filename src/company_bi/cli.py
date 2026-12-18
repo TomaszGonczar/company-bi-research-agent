@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import os
 import sys
+import uuid
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,7 +14,7 @@ from pydantic import TypeAdapter
 
 from company_bi.agent import research_company
 from company_bi.batch import run_batch
-from company_bi.ingest import InputFileError, resolve_file
+from company_bi.ingest import InputFileError, read_input, resolve_file
 from company_bi.models import BatchResult
 from company_bi.nip import InvalidNIP, validate_nip
 from company_bi.registry import RegistryLookupError, lookup_company
@@ -30,6 +31,9 @@ def _research(nip_value: str, output: Path | None, model: str) -> int:
         return 2
     if model.startswith("openai:") and not os.environ.get("OPENAI_API_KEY"):
         print("CONFIG_ERROR: OPENAI_API_KEY is required for the selected model", file=sys.stderr)
+        return 2
+    if model.startswith("pirouter:") and not os.environ.get("PIROUTER_API_KEY"):
+        print("CONFIG_ERROR: PIROUTER_API_KEY is required for the selected model", file=sys.stderr)
         return 2
     try:
         identity, source = lookup_company(nip, datetime.now(ZoneInfo("Europe/Warsaw")).date())
@@ -86,7 +90,254 @@ def main(argv: list[str] | None = None) -> int:
     dossier.add_argument("research_run", type=Path)
     dossier.add_argument("--output-dir", type=Path, required=True)
     dossier.add_argument("--synthetic", action="store_true")
+    report_command = commands.add_parser(
+        "report", help="Generate a deterministic MF + KRS company report for one Polish NIP"
+    )
+    report_command.add_argument("nip")
+    report_command.add_argument("--output-dir", type=Path, default=Path("outputs"))
+    bi_command = commands.add_parser(
+        "bi",
+        help="Generate an AI-powered 10-section Company Intelligence report for one Polish NIP",
+    )
+    bi_command.add_argument("nip")
+    bi_command.add_argument("--output-dir", type=Path, default=Path("outputs"))
+    bi_command.add_argument(
+        "--model", default=os.environ.get("COMPANY_BI_MODEL", "openai-codex:gpt-6-luna")
+    )
+    bi_command.add_argument("--no-ai", action="store_true")
+    bi_batch_cmd = commands.add_parser(
+        "bi-batch",
+        help="Process a CSV/XLSX list of NIPs through Snapshot (default) or explicit BI modes",
+    )
+    bi_batch_cmd.add_argument("input", type=Path)
+    bi_batch_cmd.add_argument("--output-dir", type=Path, default=Path("outputs"))
+    bi_batch_cmd.add_argument(
+        "--model", default=os.environ.get("COMPANY_BI_MODEL", "openai-codex:gpt-6-luna")
+    )
+    bi_batch_cmd.add_argument(
+        "--ai", action="store_true", help="Explicitly consent to LLM Deep Intelligence per row"
+    )
+    bi_batch_cmd.add_argument(
+        "--no-ai", action="store_true", help="Run web acquisition without LLM calls"
+    )
+    bi_batch_cmd.add_argument(
+        "--snapshot-only",
+        action="store_true",
+        help="Run deterministic MF+KRS snapshots only (default)",
+    )
+    serve_command = commands.add_parser("serve", help="Run the local browser UI on 127.0.0.1")
+    serve_command.add_argument("--port", type=int, default=8000)
+    serve_command.add_argument("--output-dir", type=Path, default=Path("outputs"))
     args = parser.parse_args(argv)
+    if args.command == "bi":
+        from company_bi.bi_pipeline import generate_bi_report
+
+        if not args.no_ai:
+            if args.model.startswith("openai:") and not os.environ.get("OPENAI_API_KEY"):
+                print(
+                    "CONFIG_ERROR: OPENAI_API_KEY is required for the selected model",
+                    file=sys.stderr,
+                )
+                return 2
+            if args.model.startswith("pirouter:") and not os.environ.get("PIROUTER_API_KEY"):
+                print(
+                    "CONFIG_ERROR: PIROUTER_API_KEY is required for the selected model",
+                    file=sys.stderr,
+                )
+                return 2
+        try:
+            bi_outcome = generate_bi_report(
+                args.nip,
+                output_dir=args.output_dir,
+                trigger="cli",
+                model=args.model,
+                use_ai=not args.no_ai,
+            )
+        except OSError as error:
+            print(f"FILE_ERROR: {error}", file=sys.stderr)
+            return 2
+        if not bi_outcome.ok:
+            print(f"{bi_outcome.error_code}: {bi_outcome.error_message}", file=sys.stderr)
+            return 2
+        assert bi_outcome.report is not None and bi_outcome.report_dir is not None
+        exec_info = bi_outcome.report.execution
+        print(
+            f"Wrote BI report for {bi_outcome.report.company_name} (NIP {bi_outcome.report.nip}, "
+            f"{bi_outcome.report.completeness.status}: "
+            f"{bi_outcome.report.completeness.supported_fields}/"
+            f"{bi_outcome.report.completeness.total_fields} tracked areas, "
+            f"{len(bi_outcome.report.sources)} sources, AI={exec_info.ai_status}, "
+            f"{exec_info.duration_ms} ms) to {bi_outcome.report_dir}"
+        )
+        print(f"Run ID: {bi_outcome.report.run_id}")
+        return 0
+    if args.command == "bi-batch":
+        import csv as _csv
+
+        from company_bi.bi_pipeline import generate_bi_report
+        from company_bi.report import csv_safe_cell, generate_report
+
+        if args.ai and (args.no_ai or args.snapshot_only):
+            print(
+                "BATCH_ERROR: --ai cannot be combined with --no-ai or --snapshot-only",
+                file=sys.stderr,
+            )
+            return 2
+        if args.no_ai and args.snapshot_only:
+            print(
+                "BATCH_ERROR: --no-ai cannot be combined with --snapshot-only",
+                file=sys.stderr,
+            )
+            return 2
+        if args.ai:
+            if args.model.startswith("openai:") and not os.environ.get("OPENAI_API_KEY"):
+                print(
+                    "CONFIG_ERROR: OPENAI_API_KEY is required for the selected model",
+                    file=sys.stderr,
+                )
+                return 2
+            if args.model.startswith("pirouter:") and not os.environ.get("PIROUTER_API_KEY"):
+                print(
+                    "CONFIG_ERROR: PIROUTER_API_KEY is required for the selected model",
+                    file=sys.stderr,
+                )
+                return 2
+
+        try:
+            entries = read_input(args.input)
+        except InputFileError as error:
+            print(f"BATCH_ERROR: {error}", file=sys.stderr)
+            return 2
+        if not entries:
+            print("BATCH_ERROR: Input file contains no NIP rows", file=sys.stderr)
+            return 2
+        max_cli_batch_rows = 25
+        if len(entries) > max_cli_batch_rows:
+            print(
+                f"BATCH_ERROR: Input exceeds max {max_cli_batch_rows} rows per CLI batch "
+                f"(got {len(entries)})",
+                file=sys.stderr,
+            )
+            return 2
+
+        batch_id = f"{datetime.now(UTC).strftime('%Y%m%dT%H%M%S%fZ')}-{uuid.uuid4().hex[:6]}"
+        batches_root = args.output_dir / "batches"
+        batch_dir = batches_root / batch_id
+        summary_path = batch_dir / "batch_summary.csv"
+        if args.input.resolve() == summary_path.resolve():
+            print("BATCH_ERROR: Output summary path cannot overwrite input file", file=sys.stderr)
+            return 2
+        batch_dir.mkdir(parents=True, exist_ok=True)
+        for dpath in (args.output_dir, batches_root, batch_dir):
+            try:
+                os.chmod(dpath, 0o700)
+            except OSError:
+                pass
+
+        header = [
+            "row_number",
+            "input_nip",
+            "nip",
+            "status",
+            "company_name",
+            "run_id",
+            "error_code",
+            "error_message",
+        ]
+
+        def write_batch_summary(rows_to_write: list[list[object]]) -> None:
+            tmp_path = summary_path.with_name(f"{summary_path.name}.tmp")
+            try:
+                with tmp_path.open("w", encoding="utf-8", newline="") as handle:
+                    writer = _csv.writer(handle)
+                    writer.writerow(header)
+                    for row in rows_to_write:
+                        writer.writerow([csv_safe_cell(c) for c in row])
+                os.replace(tmp_path, summary_path)
+                try:
+                    os.chmod(summary_path, 0o600)
+                except OSError:
+                    pass
+            finally:
+                tmp_path.unlink(missing_ok=True)
+
+        # Default to deterministic Snapshot (MF+KRS only) unless --ai or --no-ai is explicitly given
+        run_snapshot_mode = not (args.ai or args.no_ai)
+        summary_rows: list[list[object]] = []
+        statuses: list[str] = []
+        for row_num, raw_val in entries:
+            raw_nip = "" if raw_val is None else str(raw_val).strip()
+            if run_snapshot_mode:
+                snap = generate_report(raw_nip, output_dir=args.output_dir, trigger="cli")
+                st: str = "success" if snap.ok else snap.record.status
+                statuses.append(st)
+                summary_rows.append(
+                    [
+                        row_num,
+                        raw_nip,
+                        snap.report.nip if snap.report else (snap.record.nip or ""),
+                        st,
+                        snap.report.company_name if snap.report else "",
+                        snap.report.run_id if snap.report else "",
+                        snap.error_code or "",
+                        snap.error_message or "",
+                    ]
+                )
+            else:
+                bi = generate_bi_report(
+                    raw_nip,
+                    output_dir=args.output_dir,
+                    trigger="cli",
+                    model=args.model,
+                    use_ai=bool(args.ai),
+                )
+                st = bi.record.status
+                statuses.append(st)
+                summary_rows.append(
+                    [
+                        row_num,
+                        raw_nip,
+                        bi.report.nip if bi.report else (bi.record.nip or ""),
+                        st,
+                        bi.report.company_name if bi.report else "",
+                        bi.report.run_id if bi.report else "",
+                        bi.error_code or "",
+                        bi.error_message or "",
+                    ]
+                )
+            write_batch_summary(summary_rows)
+        counts = dict(Counter(statuses))
+        print(f"Processed {len(summary_rows)} rows -> {summary_path}: {counts}")
+        return 0
+    if args.command == "report":
+        from company_bi.report import generate_report
+
+        try:
+            outcome = generate_report(args.nip, output_dir=args.output_dir, trigger="cli")
+        except OSError as error:
+            print(f"FILE_ERROR: {error}", file=sys.stderr)
+            return 2
+        if not outcome.ok:
+            print(f"{outcome.error_code}: {outcome.error_message}", file=sys.stderr)
+            return 2
+        assert outcome.report is not None and outcome.report_dir is not None
+        print(
+            f"Wrote report for {outcome.report.company_name} (NIP {outcome.report.nip}, "
+            f"{outcome.report.completeness.status}: "
+            f"{outcome.report.completeness.supported_fields}/"
+            f"{outcome.report.completeness.total_fields} fields supported) to {outcome.report_dir}"
+        )
+        print(f"Run ID: {outcome.report.run_id}")
+        return 0
+    if args.command == "serve":
+        from company_bi.web import serve
+
+        try:
+            serve(port=args.port, output_dir=args.output_dir)
+        except OSError as error:
+            print(f"SERVER_ERROR: {error}", file=sys.stderr)
+            return 2
+        return 0
     if args.command == "dossier":
         from company_bi.dossier import DossierError, write_dossier
 
@@ -132,6 +383,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.model.startswith("openai:") and not os.environ.get("OPENAI_API_KEY"):
             print(
                 "CONFIG_ERROR: OPENAI_API_KEY is required for the selected model", file=sys.stderr
+            )
+            return 2
+        if args.model.startswith("pirouter:") and not os.environ.get("PIROUTER_API_KEY"):
+            print(
+                "CONFIG_ERROR: PIROUTER_API_KEY is required for the selected model",
+                file=sys.stderr,
             )
             return 2
         try:

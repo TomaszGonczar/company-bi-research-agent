@@ -17,6 +17,7 @@ company-bi = "company_bi.cli:main"
 
 [dependency-groups]
 dev = [
+    "lxml-stubs>=0.5.1,<1",
     "mypy>=1.15,<2",
     "pydantic-evals==2.54.0",
     "pypdf>=6,<7",

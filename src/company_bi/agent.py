@@ -515,6 +515,18 @@ async def research_company(
                 provider=provider,
             )
             model_settings["openai_reasoning_effort"] = "low"
+        elif isinstance(model, str) and model.startswith("pirouter:"):
+            openai_client = AsyncOpenAI(
+                api_key=os.environ.get("PIROUTER_API_KEY"),
+                base_url="https://api.pirouter.ai/v1",
+                max_retries=0,
+                timeout=max_seconds,
+            )
+            model = OpenAIChatModel(
+                model.removeprefix("pirouter:"),
+                provider=OpenAIProvider(openai_client=openai_client),
+            )
+            model_settings["max_tokens"] = 6000
         async with asyncio.timeout(max_seconds):
             async with create_agent().iter(
                 _identity_prompt(identity),
