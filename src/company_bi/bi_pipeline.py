@@ -14,6 +14,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from time import monotonic
 from typing import Any, Literal
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -67,8 +68,10 @@ from company_bi.bi_render import render_bi_html, render_bi_markdown
 from company_bi.bi_sources import (
     CollectedSources,
     SearchFn,
+    check_domain_pages_conflict,
     collect_web_intelligence,
     normalize_website,
+    registrable_domain,
 )
 from company_bi.models import EvidenceRef, Source
 from company_bi.nip import InvalidNIP, validate_nip
@@ -803,11 +806,38 @@ def _build_identity_and_krs_facts(
             )
         )
     elif discovered_website_url:
+        disc_dom = registrable_domain(urlsplit(discovered_website_url).hostname or "")
+        dom_pages = [
+            (str(s.final_url or s.url), collected.texts.get(s.source_id, ""))
+            for s in collected.sources
+            if s.full_text
+            and registrable_domain(urlsplit(str(s.final_url or s.url)).hostname or "") == disc_dom
+        ]
+        dom_conflict = check_domain_pages_conflict(dom_pages, mf.nip, mf.krs)
         matching_src = next(
             (s for s in collected.sources if s.kind == "official_website"),
             None,
         )
-        if matching_src is not None:
+        if dom_conflict:
+            conflict_msg = (
+                f"Witryna podmiotu powiązanego ({discovered_website_url}): {dom_conflict}"
+            )
+            gaps.append(
+                GapItem(
+                    area="Official website",
+                    description=conflict_msg,
+                    kind="uncertain",
+                )
+            )
+            identity_facts.append(
+                ReportFact(
+                    key="website",
+                    label="Official website",
+                    state="unknown",
+                    reason=conflict_msg,
+                )
+            )
+        elif matching_src is not None:
             identity_facts.append(
                 ReportFact(
                     key="website",
@@ -842,11 +872,14 @@ def _build_identity_and_krs_facts(
             None,
         )
         if collected.website_candidate_conflict:
+            conflict_reason = (
+                collected.website_candidate_reason
+                or "Witryna podmiotu powiązanego: domena podaje identyfikatory innego podmiotu."
+            )
             gaps.append(
                 GapItem(
                     area="Official website",
-                    description=collected.website_candidate_reason
-                    or "Candidate website belongs to another NIP/KRS entity.",
+                    description=conflict_reason,
                     kind="uncertain",
                 )
             )
@@ -855,11 +888,7 @@ def _build_identity_and_krs_facts(
                     key="website",
                     label="Official website",
                     state="unknown",
-                    reason=collected.website_candidate_reason
-                    or (
-                        "No company website verified (related domain rejected due to "
-                        "conflicting registry IDs)."
-                    ),
+                    reason=conflict_reason,
                 )
             )
         elif cand_src is not None:

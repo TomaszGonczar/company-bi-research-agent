@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
+from pydantic import HttpUrl
 
 from company_bi import bi_sources
 from company_bi.bi_gate import apply_synthesis_verdicts, build_verified_fact_registry
@@ -16,8 +19,16 @@ from company_bi.bi_models import (
     SynthesisVerdict,
 )
 from company_bi.bi_pipeline import generate_bi_report
-from company_bi.registry import _parse_krs_odpis
+from company_bi.models import Source
+from company_bi.registry import KrsLookupOutcome, RegistryCompany, _parse_krs_odpis
 from company_bi.report import generate_report
+
+
+def _async_list(val: Any) -> Any:
+    async def _coro() -> Any:
+        return val
+
+    return _coro()
 
 
 def _install_registry_payload_mock(
@@ -324,3 +335,90 @@ def test_p1_1_concluded_restructuring_only_stays_historical_and_supported(
     assert status_fact.state == "supported"
     assert "HISTORYCZNE (zakończone) — Restrukturyzacja" in (status_fact.value or "")
     assert "AKTYWNE —" not in (status_fact.value or "")
+
+
+def test_p1_2_parent_domain_with_subsidiary_privacy_page_blocked_for_lpp_retail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LPP Retail (5832671977) must not adopt lpp.com (LPP S.A. 5831014898) as SUPPORTED website."""
+    mf = RegistryCompany(
+        nip="5832671977",
+        name="LPP RETAIL SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ",
+        krs="0000188787",
+        status_vat="Czynny",
+    )
+    mf_src = Source(
+        source_id="mf-vat-5832671977-20261219T000000000000Z",
+        title="MF VAT",
+        url=HttpUrl(
+            "https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/5832671977?date=2026-12-19"
+        ),
+        retrieved_at=datetime.now(UTC),
+    )
+    monkeypatch.setattr("company_bi.bi_pipeline.lookup_registry_company", lambda n, d: (mf, mf_src))
+    monkeypatch.setattr(
+        "company_bi.bi_pipeline.lookup_krs_company",
+        lambda k: KrsLookupOutcome(error_code="KRS_NONE", error_message="no krs website"),
+    )
+    monkeypatch.setattr(
+        "company_bi.bi_sources._validate_public_url",
+        lambda u: _async_list(["93.184.216.34"]),
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "polityka-prywatnosci-rekrutacje-lpp-retail" in url:
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/html; charset=utf-8"},
+                text=(
+                    "<html><head><title>Polityka Prywatności Rekrutacje LPP Retail Sp. z o.o."
+                    "</title></head><body><main>"
+                    "<p>Administratorem danych jest LPP Retail Sp. z o.o. z siedzibą w Gdańsku, "
+                    "NIP 5832671977, KRS 0000188787.</p>"
+                    "</main></body></html>"
+                ),
+            )
+        if url.rstrip("/") == "https://www.lpp.com":
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/html; charset=utf-8"},
+                text=(
+                    "<html><head><title>Oficjalna strona firmy LPP SA</title></head><body>"
+                    "<main><p>LPP SA — polska firma odzieżowa.</p></main>"
+                    "<footer>LPP S.A., ul. Łąkowa 39/44, Gdańsk, "
+                    "NIP: 5831014898, KRS: 0000000778</footer>"
+                    "</body></html>"
+                ),
+            )
+        return httpx.Response(404, text="not found")
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+    async def fake_search(
+        _q: str, _c: httpx.AsyncClient, _limit: int
+    ) -> tuple[list[bi_sources.SearchResult], str | None]:
+        return [
+            bi_sources.SearchResult(
+                title="Polityka Prywatności Rekrutacje LPP Retail - Oficjalna strona LPP",
+                url="https://www.lpp.com/polityka-prywatnosci/polityka-prywatnosci-rekrutacje-lpp-retail-sp-z-o-o",
+                snippet="LPP Retail Sp. z o.o. NIP 5832671977",
+            )
+        ], None
+
+    outcome = generate_bi_report(
+        "5832671977",
+        output_dir=tmp_path / "lpp",
+        use_ai=False,
+        http_client=client,
+        search_fn=fake_search,
+    )
+    assert outcome.ok and outcome.report is not None
+    site_fact = next(f for f in outcome.report.identity if f.key == "website")
+    assert site_fact.state != "supported"
+    assert site_fact.value != "https://www.lpp.com"
+    assert "witryna podmiotu powiązanego" in (site_fact.reason or "").casefold()
+    assert any(
+        g.area == "Official website" and "witryna podmiotu powiązanego" in g.description.casefold()
+        for g in outcome.report.information_gaps
+    )
