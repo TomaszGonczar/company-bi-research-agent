@@ -32,7 +32,9 @@ from company_bi.bi_models import (
     SynthesisItem,
     SynthesisVerdict,
 )
-from company_bi.bi_pipeline import _verify_extraction, generate_bi_report
+from company_bi.bi_pipeline import _build_corpus_prompt, _verify_extraction, generate_bi_report
+from company_bi.bi_render import render_bi_markdown
+from company_bi.bi_sources import FetchError
 from company_bi.models import EvidenceRef, Source
 from company_bi.registry import KrsCompany, KrsLookupOutcome, RegistryCompany, _parse_krs_odpis
 from company_bi.report import generate_report
@@ -877,3 +879,208 @@ def test_p1_5_stale_financial_period_ranking_and_unquoted_numbers() -> None:
         is None
     )
     assert multi[2].period == "2024" and multi[2].state == "supported"
+
+
+def test_p1_6_corpus_noise_compact_retry_and_registry_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P1-6: Walls dropped, UnexpectedModelBehavior recovers on retry, fallback keeps registry."""
+    # 1. scribd.com skipped and "Client Challenge" HTML stub raises ANTI_BOT_WALL
+    assert not bi_sources.is_useful_search_result(
+        bi_sources.SearchResult(
+            title="Consolidated",
+            url="https://www.scribd.com/document/1075866193/Annual",
+            snippet="PDF",
+        )
+    )
+    challenge_resp = httpx.Response(
+        200,
+        headers={"content-type": "text/html; charset=utf-8"},
+        text=(
+            "<html><head><title>Client Challenge</title></head>"
+            "<body>Enable JavaScript</body></html>"
+        ),
+    )
+    with pytest.raises(FetchError, match="anti-bot"):
+        bi_sources._extract_page(challenge_resp, "https://example.org/doc")
+
+    # 2. _build_corpus_prompt filters Client Challenge & HR noise when genuine pages exist
+    mf_kghm = RegistryCompany(
+        nip="6920000013",
+        name="KGHM POLSKA MIEDŹ SPÓŁKA AKCYJNA",
+        regon="390021764",
+        krs="0000023302",
+        status_vat="Czynny",
+    )
+    krs_kghm = KrsCompany(
+        krs="0000023302",
+        register_type="P",
+        legal_name="KGHM POLSKA MIEDŹ SPÓŁKA AKCYJNA",
+        legal_form="SPÓŁKA AKCYJNA",
+        primary_pkd="07.29.Z Górnictwo pozostałych rud metali nieżelaznych",
+        share_capital="2000000000,00 PLN",
+        latest_financial_filing="OD 01.01.2025 DO 31.12.2025 (filed 20.04.2026)",
+        management_body="Zarząd 5-osobowy",
+    )
+    wall_src = bi_sources.BISource(
+        source_id="web-page-012",
+        title="Client Challenge",
+        url=HttpUrl("https://www.scribd.com/document/1075866193/Annual"),
+        retrieved_at=datetime.now(UTC),
+        kind="web_page",
+        full_text=True,
+    )
+    hr_src = bi_sources.BISource(
+        source_id="web-snip-009",
+        title="Szczegóły oferty - Rekrutacja",
+        url=HttpUrl("https://rekrutacja.kghm.example/Recruitment/Details/9134"),
+        retrieved_at=datetime.now(UTC),
+        kind="web_search",
+        full_text=False,
+    )
+    clean_quote = "KGHM Polska Miedź S.A. jest światowym producentem miedzi i srebra."
+    clean_src = bi_sources.BISource(
+        source_id="web-site-001",
+        title="KGHM Polska Miedź S.A. — Produkty",
+        url=HttpUrl("https://kghm.example/pl/biznes/produkty"),
+        retrieved_at=datetime.now(UTC),
+        kind="official_website",
+        full_text=True,
+    )
+    collected = bi_sources.CollectedSources(
+        sources=[wall_src, hr_src, clean_src],
+        texts={
+            "web-page-012": "Enable JavaScript and cookies to continue",
+            "web-snip-009": "Praca dla górnika — rekrutacja w Lubinie",
+            "web-site-001": clean_quote + (" " + "miedź srebro" * 300),
+        },
+        search_provider="tavily",
+    )
+    compact_prompt = _build_corpus_prompt(
+        mf=mf_kghm,
+        krs=krs_kghm,
+        collected=collected,
+        max_chars=2_500,
+        max_full=1_200,
+        max_sources=4,
+    )
+    assert "web-site-001" in compact_prompt
+    assert "web-page-012" not in compact_prompt
+    assert "web-snip-009" not in compact_prompt
+
+    mf_src = Source(
+        source_id="mf-vat-6920000013-20261219T000000000000Z",
+        title="MF VAT",
+        url=HttpUrl(
+            "https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/6920000013?date=2026-12-19"
+        ),
+        retrieved_at=datetime.now(UTC),
+    )
+    monkeypatch.setattr(
+        "company_bi.bi_pipeline.lookup_registry_company", lambda n, d: (mf_kghm, mf_src)
+    )
+    monkeypatch.setattr(
+        "company_bi.bi_pipeline.lookup_krs_company",
+        lambda k: KrsLookupOutcome(
+            company=krs_kghm,
+            source=Source(
+                source_id="krs-p-0000023302-20261219T000000000000Z",
+                title="KRS Open API",
+                url=HttpUrl("https://api-krs.ms.gov.pl/api/krs/OdpisAktualny/0000023302?rejestr=P"),
+                retrieved_at=datetime.now(UTC),
+            ),
+        ),
+    )
+    monkeypatch.setattr(
+        "company_bi.bi_pipeline.collect_web_intelligence", lambda **_kw: _async_list(collected)
+    )
+
+    # 3. Primary UnexpectedModelBehavior recovers on compact retry
+    prompts_seen: list[str] = []
+    extract_draft_json = ExtractionDraft(
+        business_claims=[
+            ExtractedClaim(
+                field="what_company_does",
+                statement="KGHM Polska Miedź S.A. produkuje miedź i srebro.",
+                source_ids=["web-site-001"],
+                quote=clean_quote,
+            )
+        ]
+    ).model_dump_json()
+
+    def retry_model_builder(_spec: object, **_kw: Any) -> tuple[Any, None, dict[str, float]]:
+        async def _fn(msgs: Any, _info: Any) -> Any:
+            from pydantic_ai.messages import ModelResponse, TextPart
+
+            user_txt = "\n".join(
+                p.content
+                for m in msgs
+                for p in m.parts
+                if hasattr(p, "content") and isinstance(p.content, str)
+            )
+            prompts_seen.append(user_txt)
+            # First agent (2 calls with retries=1) fails output validation -> compact retry recovers
+            if len(prompts_seen) <= 2:
+                return ModelResponse(parts=[TextPart(content="NOT VALID JSON {{truncated")])
+            try:
+                parsed = json.loads(user_txt)
+            except ValueError:
+                parsed = {}
+            if isinstance(parsed, dict) and "claims" in parsed:
+                verdicts = [
+                    {"claim_id": c["claim_id"], "verdict": "ENTAILED", "reason": "ok"}
+                    for c in parsed["claims"]
+                ]
+                return ModelResponse(parts=[TextPart(content=json.dumps({"verdicts": verdicts}))])
+            if isinstance(parsed, dict) and "items" in parsed:
+                item_verdicts = [
+                    {"item_id": it["item_id"], "verdict": "ACCEPTED", "reason": "ok"}
+                    for it in parsed["items"]
+                ]
+                return ModelResponse(
+                    parts=[TextPart(content=json.dumps({"item_verdicts": item_verdicts}))]
+                )
+            if isinstance(parsed, dict) and "verified_facts" in parsed:
+                synth_ok = json.dumps(
+                    {
+                        "executive_summary": "KGHM Polska Miedź S.A. produkuje miedź i srebro.",
+                        "executive_summary_fact_ids": ["profile:what_does"],
+                    }
+                )
+                return ModelResponse(parts=[TextPart(content=synth_ok)])
+            return ModelResponse(parts=[TextPart(content=extract_draft_json)])
+
+        return FunctionModel(_fn), None, {"timeout": 10.0}
+
+    monkeypatch.setattr("company_bi.bi_pipeline._build_model", retry_model_builder)
+    recovered = generate_bi_report(
+        "6920000013", output_dir=tmp_path / "kghm_retry", model="openai:gpt-test", use_ai=True
+    )
+    assert recovered.ok and recovered.report is not None
+    assert recovered.report.execution.ai_status == "ok"
+    assert recovered.report.execution.stage_telemetry["extraction"]["compact_retry"] is True
+    assert recovered.report.business_profile.what_company_does.state == "supported"
+
+    # 4. Double UnexpectedModelBehavior falls back cleanly with full verified registry data
+    def always_bad_model(_spec: object, **_kw: Any) -> tuple[Any, None, dict[str, float]]:
+        async def _fn(_msgs: Any, _info: Any) -> Any:
+            from pydantic_ai.messages import ModelResponse, TextPart
+
+            return ModelResponse(parts=[TextPart(content="TRUNCATED JSON OUTPUT")])
+
+        return FunctionModel(_fn), None, {"timeout": 10.0}
+
+    monkeypatch.setattr("company_bi.bi_pipeline._build_model", always_bad_model)
+    failed = generate_bi_report(
+        "6920000013", output_dir=tmp_path / "kghm_fail", model="openai:gpt-test", use_ai=True
+    )
+    assert failed.ok and failed.report is not None
+    assert failed.report.execution.execution_stage == "DEEP_FAILED"
+    assert failed.report.execution.ai_status == "failed"
+    assert failed.report.execution.synthesis_stage == "SYNTHESIS_FALLBACK"
+    assert "6920000013" in failed.report.executive_summary
+    assert "0000023302" in failed.report.executive_summary
+    assert "07.29.Z" in failed.report.executive_summary
+    assert any("2000000000,00 PLN" in f.value for f in failed.report.financial_intelligence.facts)
+    md = render_bi_markdown(failed.report)
+    assert "KGHM POLSKA MIEDŹ" in md and "0000023302" in md and "07.29.Z" in md

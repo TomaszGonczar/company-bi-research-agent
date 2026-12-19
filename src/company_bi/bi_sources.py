@@ -41,6 +41,7 @@ _SKIP_DOMAINS = (
     "bing.com",
     "google.com",
     "duckduckgo.com",
+    "scribd.com",
     *_SOCIAL_DOMAINS,
 )
 _SKIP_EXTENSIONS = (
@@ -156,14 +157,18 @@ _LEGAL_SUFFIX_RE = re.compile(
 )
 _LEGAL_OR_HR_SUBPATH_RE = re.compile(
     r"/(?:polityka[-_ ]?prywatnosci|privacy[-_ ]?policy|rodo|gdpr|regulamin|terms|"
-    r"cookies?|kariera|career|careers|rekrutacj[ae]|praca|"
+    r"cookies?|kariera|career|careers|rekrutacj[ae]|recruitment|praca|"
     r"informacj[ae][-_ ]o[-_ ]przetwarzaniu)(?:/|$|-)",
     re.IGNORECASE,
 )
 _LEGAL_OR_HR_TITLE_RE = re.compile(
     r"\b(?:polityka\s+prywatno[sś]ci|privacy\s+policy|klauzula\s+informacyjna|"
     r"polityka\s+cookies|regulamin\s+(?:serwisu|sklepu)|przetwarzani[ea]\s+danych\s+osobowych|"
-    r"rodo\b|gdpr\b)",
+    r"rodo\b|gdpr\b|rekrutacj\w*|recruitment\b)",
+    re.IGNORECASE,
+)
+_HR_SUBDOMAIN_RE = re.compile(
+    r"(?:^|\.)(?:rekrutacja|kariera|careers?|jobs?|recruitment)\.",
     re.IGNORECASE,
 )
 _CONTACT_OR_HOME_PATH_RE = re.compile(
@@ -187,7 +192,11 @@ def is_aggregator_url(url: str) -> bool:
 
 def is_legal_or_hr_page(url: str, title: str = "") -> bool:
     """Return True for privacy/RODO/cookie/terms/career pages unsuitable for core ops claims."""
-    path = urlsplit(url).path or ""
+    parsed = urlsplit(url)
+    host = parsed.hostname or ""
+    if _HR_SUBDOMAIN_RE.search(host):
+        return True
+    path = parsed.path or ""
     if _LEGAL_OR_HR_SUBPATH_RE.search(path):
         return True
     return bool(title and _LEGAL_OR_HR_TITLE_RE.search(title))
@@ -467,6 +476,27 @@ def _detect_html_encoding(response: httpx.Response) -> str:
         return "windows-1250"
 
 
+_ANTI_BOT_TITLE_RE = re.compile(
+    r"^(?:client\s+challenge|just\s+a\s+moment\.{0,3}|attention\s+required!|"
+    r"access\s+denied|are\s+you\s+a\s+robot\??|verify\s+you\s+are\s+human)$",
+    re.IGNORECASE,
+)
+_ANTI_BOT_BODY_RE = re.compile(
+    r"(?:enable\s+javascript\s+and\s+cookies\s+to\s+continue|"
+    r"checking\s+your\s+browser\s+before\s+accessing|"
+    r"cf-browser-verification|please\s+turn\s+javascript\s+on)",
+    re.IGNORECASE,
+)
+
+
+def is_anti_bot_wall(title: str, text: str) -> bool:
+    """Detect Cloudflare / bot-challenge stub pages so they do not pollute corpora or page slots."""
+    if _ANTI_BOT_TITLE_RE.match(title.strip()):
+        return True
+    head = text[:600]
+    return len(text) < 2000 and bool(_ANTI_BOT_BODY_RE.search(head))
+
+
 def _extract_page(
     response: httpx.Response, final_url: str, *, requested_url: str = ""
 ) -> FetchedPage:
@@ -550,6 +580,8 @@ def _extract_page(
             raw_text = f"{raw_text} | {footer_tail}".strip(" |")
     truncated = len(raw_text) > _MAX_PAGE_TEXT
     text = raw_text[:_MAX_PAGE_TEXT]
+    if is_anti_bot_wall(title, text):
+        raise FetchError("ANTI_BOT_WALL", "Page returned an anti-bot challenge")
     if len(text) < 40:
         raise FetchError("EMPTY_PAGE", "Page contained no meaningful text")
     links: list[tuple[str, str]] = []

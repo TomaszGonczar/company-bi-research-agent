@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from openai import AsyncOpenAI
 from pydantic_ai import Agent, UsageLimits
+from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModel, OpenAIChatModelSettings
 from pydantic_ai.models.openai_codex import OpenAICodexModel
@@ -72,6 +73,9 @@ from company_bi.bi_sources import (
     SearchFn,
     check_domain_pages_conflict,
     collect_web_intelligence,
+    is_aggregator_url,
+    is_anti_bot_wall,
+    is_legal_or_hr_page,
     normalize_website,
     registrable_domain,
 )
@@ -100,9 +104,9 @@ ProgressCallback = Callable[[int, int, str], None]
 
 _QUOTE_TRANS = str.maketrans({"„": '"', "”": '"', "«": '"', "»": '"', "’": "'", "‘": "'"})
 _SPACE_RE = re.compile(r"\s+")
-_MAX_CORPUS_CHARS = 32_000
-_MAX_PER_FULL_SOURCE = 4_500
-_MAX_PER_SNIPPET = 1_000
+_MAX_CORPUS_CHARS = 24_000
+_MAX_PER_FULL_SOURCE = 3_200
+_MAX_PER_SNIPPET = 900
 
 _EXTRACTION_INSTRUCTIONS = (
     "You are a precise B2B Business Intelligence analyst extracting structured facts about a "
@@ -359,6 +363,13 @@ def _build_model(
 ) -> tuple[Model | str, AsyncOpenAI | None, OpenAIChatModelSettings]:
     settings: OpenAIChatModelSettings = {"timeout": min(30.0, timeout_seconds)}
     if isinstance(model_spec, Model):
+        if isinstance(model_spec, OpenAICodexModel):
+            settings["openai_reasoning_effort"] = "low"
+        else:
+            settings["max_tokens"] = 4500
+        return model_spec, None, settings
+    if model_spec.startswith("openrouter:"):
+        settings["max_tokens"] = 4500
         return model_spec, None, settings
     if model_spec.startswith("openai:"):
         client = AsyncOpenAI(max_retries=0, timeout=timeout_seconds)
@@ -400,6 +411,10 @@ def _build_corpus_prompt(
     mf: RegistryCompany,
     krs: KrsCompany | None,
     collected: CollectedSources,
+    max_chars: int = _MAX_CORPUS_CHARS,
+    max_full: int = _MAX_PER_FULL_SOURCE,
+    max_snippet: int = _MAX_PER_SNIPPET,
+    max_sources: int | None = None,
 ) -> str:
     has_krs = krs is not None
     lines = [
@@ -426,13 +441,36 @@ def _build_corpus_prompt(
     lines.append("\n=== RETRIEVED WEB SOURCES ===")
 
     priority = {"official_website": 0, "web_page": 1, "web_search": 2}
-    ordered = sorted(collected.sources, key=lambda s: priority.get(s.kind, 3))
+    non_wall = [
+        s
+        for s in collected.sources
+        if (txt := collected.texts.get(s.source_id, "")) and not is_anti_bot_wall(s.title, txt)
+    ]
+    has_clean_non_legal = any(
+        not is_legal_or_hr_page(str(s.url), s.title) and not is_aggregator_url(str(s.url))
+        for s in non_wall
+    )
+    filtered = [
+        s
+        for s in non_wall
+        if not (has_clean_non_legal and is_legal_or_hr_page(str(s.url), s.title))
+    ]
+    ordered = sorted(
+        filtered,
+        key=lambda s: (
+            priority.get(s.kind, 3),
+            1 if is_aggregator_url(str(s.url)) else 0,
+        ),
+    )
     used = 0
+    included = 0
     for src in ordered:
+        if max_sources is not None and included >= max_sources:
+            break
         text = collected.texts.get(src.source_id, "")
         if not text:
             continue
-        cap = _MAX_PER_FULL_SOURCE if src.full_text else _MAX_PER_SNIPPET
+        cap = max_full if src.full_text else max_snippet
         safe_url = _minimize_text_for_llm(str(src.url), mf=mf, has_krs=has_krs)
         safe_title = _minimize_text_for_llm(src.title, mf=mf, has_krs=has_krs)
         snippet = _minimize_text_for_llm(text[:cap], mf=mf, has_krs=has_krs)
@@ -440,10 +478,11 @@ def _build_corpus_prompt(
             f"\n[SOURCE {src.source_id}] kind={src.kind} full_text={src.full_text} "
             f"url={safe_url} title={safe_title}\n{snippet}\n"
         )
-        if used + len(block) > _MAX_CORPUS_CHARS:
+        if used + len(block) > max_chars:
             continue
         lines.append(block)
         used += len(block)
+        included += 1
     return "\n".join(lines)
 
 
@@ -1915,6 +1954,7 @@ async def generate_bi_report_async(
         openai_client: AsyncOpenAI | None = None
         model_settings: OpenAIChatModelSettings = {}
         ext_start = monotonic()
+        compact_retry_used = False
         try:
             notify(3, 5, "Extracting business, financial & market facts with AI…")
             resolved_model, openai_client, model_settings = _build_model(selected_model)
@@ -1926,11 +1966,45 @@ async def generate_bi_report_async(
                 retries=1,
             )
             async with asyncio.timeout(40):
-                ext_res = await extract_agent.run(
-                    corpus_prompt,
-                    usage_limits=UsageLimits(request_limit=4, total_tokens_limit=80_000),
-                    model_settings=model_settings,
-                )
+                try:
+                    ext_res = await extract_agent.run(
+                        corpus_prompt,
+                        usage_limits=UsageLimits(request_limit=4, total_tokens_limit=80_000),
+                        model_settings=model_settings,
+                    )
+                except UnexpectedModelBehavior as first_exc:
+                    msg_low = str(first_exc).casefold()
+                    if (
+                        isinstance(first_exc, ModelHTTPError)
+                        or "credit" in msg_low
+                        or "402" in msg_low
+                    ):
+                        raise
+                    compact_retry_used = True
+                    compact_prompt = _build_corpus_prompt(
+                        mf=mf_company,
+                        krs=krs_data,
+                        collected=collected,
+                        max_chars=10_000,
+                        max_full=1_800,
+                        max_snippet=500,
+                        max_sources=6,
+                    )
+                    compact_agent: Agent[None, ExtractionDraft] = Agent(
+                        resolved_model,
+                        output_type=ExtractionDraft,
+                        instructions=(
+                            _EXTRACTION_INSTRUCTIONS
+                            + "\nCOMPACT RETRY MODE: Return valid concise JSON (at most 2 items "
+                            "per category, short verbatim quotes under 220 characters)."
+                        ),
+                        retries=1,
+                    )
+                    ext_res = await compact_agent.run(
+                        compact_prompt,
+                        usage_limits=UsageLimits(request_limit=3, total_tokens_limit=40_000),
+                        model_settings=model_settings,
+                    )
             extraction_draft = ext_res.output
             reqs, inp, out = _extract_usage(ext_res)
             model_requests += reqs
@@ -1939,6 +2013,7 @@ async def generate_bi_report_async(
             ai_status = "ok"
             stage_telemetry["extraction"] = {
                 "status": "ok",
+                "compact_retry": compact_retry_used,
                 "duration_ms": max(0, int((monotonic() - ext_start) * 1000)),
                 "requests": reqs,
                 "input_tokens": inp,
@@ -1954,6 +2029,8 @@ async def generate_bi_report_async(
             )
             stage_telemetry["extraction"] = {
                 "status": "failed",
+                "error": type(exc).__name__,
+                "compact_retry": compact_retry_used,
                 "duration_ms": max(0, int((monotonic() - ext_start) * 1000)),
                 "requests": 0,
                 "input_tokens": 0,
