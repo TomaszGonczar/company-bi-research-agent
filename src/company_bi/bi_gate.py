@@ -30,7 +30,7 @@ from company_bi.bi_models import (
     SynthesisVerdict,
     VerifiedFact,
 )
-from company_bi.bi_sources import is_legal_or_hr_page, short_company_name
+from company_bi.bi_sources import is_aggregator_url, is_legal_or_hr_page, short_company_name
 from company_bi.models import EvidenceRef
 from company_bi.report import ReportFact
 
@@ -1123,6 +1123,7 @@ def _verify_financial_item_deterministically(
     nip: str | None,
     krs: str | None,
     source_title: str = "",
+    source_url: str = "",
 ) -> str | None:
     """Validate financial metric, currency, unit/value (incl. table headers), period, and scope."""
     table_ctx = _extract_table_and_header_context(item.quote, source_text)
@@ -1131,6 +1132,20 @@ def _verify_financial_item_deterministically(
     column_years = table_ctx.column_years
     section_years = table_ctx.section_years
     table_scope_group = table_ctx.table_scope_group
+
+    if source_url and is_aggregator_url(source_url):
+        quote_has_period = bool(_YEAR_RE.search(item.quote))
+        scope_ctx = f"{item.quote} {table_ctx.header_text}"
+        quote_has_scope = bool(
+            _STANDALONE_SCOPE_RE.search(scope_ctx)
+            or _GROUP_SCOPE_RE.search(scope_ctx)
+            or table_scope_group
+        )
+        if not quote_has_period or not quote_has_scope:
+            return (
+                "Aggregator financial figure lacks explicit reporting period and scope "
+                "(jednostkowe/skonsolidowane) in the cited quote."
+            )
 
     entity_err = _check_entity_and_scope(
         claim_text=f"{item.metric} {item.period} {item.value}",
@@ -1260,6 +1275,16 @@ def _verify_financial_item_deterministically(
     if claim_interim and not quote_interim:
         return "Reporting period asserts interim/quarterly scope not present in the quote."
     return None
+
+
+_MARKETING_SCALE_RE = re.compile(
+    r"\b\d+(?:[\s\u00a0]*\d{3})*(?:[.,]\d+)?\s*(?:tys\.?|mln|k)?\s+"
+    r"(?:rynk\w*|kraj\w*|państw\w*|klient\w*|odbiorc\w*|placów\w*|oddział\w*|"
+    r"salon\w*|sklep\w*|punkt\w*|partner\w*|projekt\w*|produkt\w*|"
+    r"market\w*|countr\w*|client\w*|customer\w*|store\w*|branch\w*|location\w*)\b",
+    re.IGNORECASE,
+)
+_UNDATED_CAVEAT_RE = re.compile(r"\b(?:niedatowan\w*|brak\s+daty)\b", re.IGNORECASE)
 
 
 _LEGAL_TEMPLATE_QUOTE_RE = re.compile(
@@ -1393,6 +1418,11 @@ def _verify_general_claim_deterministically(
                 re.IGNORECASE,
             )
         )
+        if source_url and is_aggregator_url(source_url) and not has_date_in_quote:
+            return (
+                "Undated employment claim from third-party aggregator cannot be published as "
+                "SUPPORTED headcount (brak daty odniesienia)."
+            )
         section_years = table_ctx.section_years
         col_years = table_ctx.column_years
         title_years = set(_YEAR_RE.findall(source_title)) if source_title else set()
@@ -1403,6 +1433,24 @@ def _verify_general_claim_deterministically(
                 "Undated employment claim: cited quote lacks reporting date or period "
                 "(marketing counter cannot be published as verified headcount)."
             )
+    elif claim.field in {
+        "what_company_does",
+        "products_services",
+        "customer_segments",
+        "markets",
+        "industries",
+        "business_model",
+    }:
+        if _MARKETING_SCALE_RE.search(f"{claim.statement} {claim.quote}"):
+            q_years = [int(y) for y in _YEAR_RE.findall(claim.quote)]
+            has_date = (
+                bool(q_years)
+                or bool(table_ctx.section_years or table_ctx.column_years)
+                or bool(source_title and _YEAR_RE.search(source_title))
+                or bool(re.search(r"\b(?:na\s+dzień|stan\s+na|w\s+\d{4})\b", claim.quote, re.I))
+            )
+            if not has_date and not _UNDATED_CAVEAT_RE.search(claim.statement):
+                return "Niedatowana deklaracja marketingowa (deklaracja firmy, brak daty)."
     elif claim.field == "management":
         if not _MANAGEMENT_KW_RE.search(claim.quote):
             return "Topic mismatch: cited quote does not mention management or board governance."

@@ -1224,6 +1224,7 @@ def _verify_extraction(
                 nip=effective_nip,
                 krs=effective_krs,
                 source_title=fin_src.title if fin_src else "",
+                source_url=str(fin_src.url) if fin_src else "",
             )
             if fin_err is not None:
                 state = "uncertain"

@@ -14,6 +14,7 @@ from pydantic_ai.models.function import FunctionModel
 
 from company_bi import bi_sources
 from company_bi.bi_gate import (
+    _verify_financial_item_deterministically,
     _verify_general_claim_deterministically,
     apply_synthesis_verdicts,
     build_verified_fact_registry,
@@ -21,6 +22,7 @@ from company_bi.bi_gate import (
 from company_bi.bi_models import (
     BatchSynthesisVerificationDraft,
     ExtractedClaim,
+    ExtractedFinancial,
     ExtractionDraft,
     SynthesisItem,
     SynthesisVerdict,
@@ -599,3 +601,87 @@ def test_p1_3_rodo_privacy_cookie_terms_and_job_ads_blocked_from_operations(
     assert all(f.state != "supported" for f in outcome.report.business_profile.business_model)
     assert "rekrutacy" not in outcome.report.executive_summary.casefold()
     assert not any("predyspozycji" in q.casefold() for q in outcome.report.discovery_questions)
+
+
+def test_p1_4_aggregator_financials_headcount_and_undated_marketing() -> None:
+    """P1-4: Unscoped aggregator financials, undated headcount & marketing are UNCERTAIN."""
+    # 1. Aggregator revenue without scope & quote period -> UNCERTAIN
+    agg_fin_quote = "LPP RETAIL SP Z O O osiągnęła przychód ok. 768 042 000 PLN."
+    agg_fin_text = f"Analiza firmy LPP RETAIL SP Z O O (NIP 5832671977). {agg_fin_quote}"
+    fin_err = _verify_financial_item_deterministically(
+        ExtractedFinancial(
+            metric="Przychody ze sprzedaży",
+            period="2024",
+            value="768 042 000 PLN",
+            currency="PLN",
+            source_ids=["web-snippet-002"],
+            quote=agg_fin_quote,
+        ),
+        source_text=agg_fin_text,
+        company_name="LPP RETAIL SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ",
+        nip="5832671977",
+        krs="0000188787",
+        source_title="LPP Retail — profil finansowy 2024 — Bizraport",
+        source_url="https://www.bizraport.pl/krs/0000188787",
+    )
+    assert fin_err is not None
+    assert "aggregator" in fin_err.casefold()
+
+    # 2. Undated aggregator employment ("2-5 pracowników") -> UNCERTAIN ("brak daty")
+    agg_emp_quote = "LPP Retail Sp. z o.o.: 2-5 pracowników dba o rozwój naszej firmy."
+    emp_err = _verify_general_claim_deterministically(
+        ExtractedClaim(
+            field="employees",
+            statement="Spółka zatrudnia 2–5 pracowników.",
+            source_ids=["web-snippet-009"],
+            quote=agg_emp_quote,
+        ),
+        source_text=agg_emp_quote,
+        company_name="LPP RETAIL SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ",
+        nip="5832671977",
+        krs="0000188787",
+        source_title="LPP Retail — BiznesFinder",
+        source_url="https://www.biznesfinder.pl/firma/lpp-retail",
+    )
+    assert emp_err is not None
+    assert "brak daty" in emp_err.casefold()
+
+    # 3. Undated marketing scale claim ("50 rynków") without date/caveat -> UNCERTAIN
+    mkt_quote = "MFO S.A. dostarcza profile stalowe na 50 rynków eksportowych na całym świecie."
+    mkt_err = _verify_general_claim_deterministically(
+        ExtractedClaim(
+            field="markets",
+            statement="MFO S.A. działa na 50 rynkach eksportowych.",
+            source_ids=["web-page-001"],
+            quote=mkt_quote,
+        ),
+        source_text=mkt_quote,
+        company_name="MFO SPÓŁKA AKCYJNA",
+        nip="8371605871",
+        krs="0000305753",
+        source_title="O nas — MFO S.A.",
+        source_url="https://mfo.pl/o-nas",
+    )
+    assert mkt_err is not None
+    assert "deklaracja firmy, brak daty" in mkt_err.casefold()
+
+    # 4. Positive control (48644ba Q7 pattern): explicit caveat stays SUPPORTED
+    q7_quote = "Laboratorium diagnostyczne obsługuje ponad 400 klientów z branży spożywczej."
+    q7_err = _verify_general_claim_deterministically(
+        ExtractedClaim(
+            field="customer_segments",
+            statement=(
+                "Według niedatowanej deklaracji na stronie spółki laboratorium "
+                "obsługuje ponad 400 klientów z branży spożywczej."
+            ),
+            source_ids=["web-page-003"],
+            quote=q7_quote,
+        ),
+        source_text=q7_quote,
+        company_name="BIO ANALIZA SP. Z O.O.",
+        nip="5250001009",
+        krs="0000112233",
+        source_title="Bio Analiza — Klienci",
+        source_url="https://bioanaliza.example.pl/klienci",
+    )
+    assert q7_err is None

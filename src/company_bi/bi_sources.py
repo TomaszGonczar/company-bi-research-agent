@@ -67,6 +67,7 @@ _DIRECTORY_DEMOTE = (
     "rejestr.io",
     "aleo.com",
     "bizraport.pl",
+    "analizafirm.pl",
     "bizscope.pl",
     "firmy.ai",
     "monitorb.pl",
@@ -129,7 +130,7 @@ _NON_OFFICIAL_EXACT_DOMAINS = (
 )
 _NON_OFFICIAL_HOST_LABEL_RE = re.compile(
     r"(?:^|\.)(?:cylex(?:-polska)?|kompass|dnb|emis|zoominfo|owler|crunchbase|"
-    r"krs-online|krs-pobierz|bizraport|panoramafirm|biznesfinder|oferteo|"
+    r"krs-online|krs-pobierz|bizraport|analizafirm|panoramafirm|biznesfinder|oferteo|"
     r"gowork|znanylekarz|wikipedia|rejestr|ekrs|bip)\.",
     re.IGNORECASE,
 )
