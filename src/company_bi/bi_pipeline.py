@@ -112,6 +112,8 @@ _EXTRACTION_INSTRUCTIONS = (
     "text (no ellipses '...', no paraphrasing inside 'quote'). "
     "2) Only extract facts about the resolved legal entity (do not confuse similarly named "
     "firms or unrelated group subsidiaries without stating the relationship explicitly). "
+    "Do NOT derive what_company_does, products_services, or business_model from RODO/GDPR "
+    "clauses, privacy/cookie policies, website T&Cs, or job/recruitment boilerplate. "
     "3) Financial items require an explicit metric, reporting period (e.g. '2025' or "
     "'01.01.2025-31.12.2025'), value, and currency. Never invent numbers or extrapolate. "
     "4) Extract up to 5 concrete products/services, industries (always extract explicit sector/"
@@ -1062,6 +1064,7 @@ def _claim_to_fact(
             nip=nip,
             krs=krs,
             source_title=src_obj.title if src_obj else "",
+            source_url=str(src_obj.url) if src_obj else "",
             reference_date=reference_date,
         )
         if gate_err is not None:

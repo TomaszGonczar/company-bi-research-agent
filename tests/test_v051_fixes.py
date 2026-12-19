@@ -10,11 +10,18 @@ from typing import Any
 import httpx
 import pytest
 from pydantic import HttpUrl
+from pydantic_ai.models.function import FunctionModel
 
 from company_bi import bi_sources
-from company_bi.bi_gate import apply_synthesis_verdicts, build_verified_fact_registry
+from company_bi.bi_gate import (
+    _verify_general_claim_deterministically,
+    apply_synthesis_verdicts,
+    build_verified_fact_registry,
+)
 from company_bi.bi_models import (
     BatchSynthesisVerificationDraft,
+    ExtractedClaim,
+    ExtractionDraft,
     SynthesisItem,
     SynthesisVerdict,
 )
@@ -422,3 +429,173 @@ def test_p1_2_parent_domain_with_subsidiary_privacy_page_blocked_for_lpp_retail(
         g.area == "Official website" and "witryna podmiotu powiązanego" in g.description.casefold()
         for g in outcome.report.information_gaps
     )
+
+
+def test_p1_3_rodo_privacy_cookie_terms_and_job_ads_blocked_from_operations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LPP Retail web-page-008 RODO/recruitment clause and templates never become SUPPORTED."""
+    rodo_quote = (
+        "a) przeprowadzenie postępowania rekrutacyjnego w zakresie danych wskazanych przez "
+        "przepisy prawa pracy (art. 221 Kodeksu pracy) oraz podjęcie niezbędnych działań w celu "
+        "zawarcia umowy z wybranym kandydatem na podstawie art. 6 ust. 1 lit. b RODO;"
+    )
+    bm_quote = (
+        "c) przeprowadzenie analiz oraz testów predyspozycji zawodowych w celu sprawdzenia "
+        "umiejętności i zdolności na wybrane stanowiska pracy za pośrednictwem dedykowanych "
+        "do tego narzędzi na podstawie art. 6 ust.1 lit. a."
+    )
+    rodo_page_text = (
+        f"Polityka Prywatności Rekrutacje LPP Retail Sp. z o.o. {rodo_quote} {bm_quote}"
+    )
+
+    for bad_field, bad_stmt, bad_quote, bad_url, bad_title, bad_text in (
+        (
+            "what_company_does",
+            "LPP Retail prowadzi postępowania rekrutacyjne dla kandydatów.",
+            rodo_quote,
+            "https://www.lpp.com/polityka-prywatnosci/polityka-prywatnosci-rekrutacje-lpp-retail",
+            "Polityka Prywatności Rekrutacje LPP Retail",
+            rodo_page_text,
+        ),
+        (
+            "business_model",
+            "Spółka wykorzystuje narzędzia do testów predyspozycji zawodowych.",
+            bm_quote,
+            "https://www.example.pl/o-nas",
+            "Informacje ogólne",
+            rodo_page_text,
+        ),
+        (
+            "what_company_does",
+            "Firma zarządza plikami cookies przeglądarki.",
+            "Polityka cookies serwisu określa zasady zapisywania plików cookies w urządzeniu.",
+            "https://www.example.pl/cookies",
+            "Polityka cookies",
+            "Polityka cookies serwisu określa zasady zapisywania plików cookies w urządzeniu.",
+        ),
+        (
+            "what_company_does",
+            "Spółka świadczy usługi regulaminowe.",
+            "Regulamin serwisu określa zasady korzystania z portalu.",
+            "https://www.example.pl/regulamin",
+            "Regulamin serwisu",
+            "Regulamin serwisu określa zasady korzystania z portalu.",
+        ),
+    ):
+        err = _verify_general_claim_deterministically(
+            ExtractedClaim(
+                field=bad_field,  # type: ignore[arg-type]
+                statement=bad_stmt,
+                source_ids=["web-page-008"],
+                quote=bad_quote,
+            ),
+            source_text=bad_text,
+            company_name="LPP RETAIL SP. Z O.O.",
+            nip="5832671977",
+            krs="0000188787",
+            source_title=bad_title,
+            source_url=bad_url,
+        )
+        assert err is not None
+
+    # Positive control: genuine company about-page mentioning footer privacy link stays clean
+    genuine_quote = "LPP Retail prowadzi sieć stacjonarnych salonów sprzedaży odzieży w Polsce."
+    genuine_text = (
+        f"{genuine_quote} Dowiedz się więcej o naszej ofercie. Polityka prywatności | Cookies"
+    )
+    assert (
+        _verify_general_claim_deterministically(
+            ExtractedClaim(
+                field="what_company_does",
+                statement="LPP Retail prowadzi stacjonarną sprzedaż odzieży w Polsce.",
+                source_ids=["web-page-001"],
+                quote=genuine_quote,
+            ),
+            source_text=genuine_text,
+            company_name="LPP RETAIL SP. Z O.O.",
+            nip="5832671977",
+            krs="0000188787",
+            source_title="O nas — LPP Retail",
+            source_url="https://retail.example.pl/o-nas",
+        )
+        is None
+    )
+
+    # End-to-end check: rejected RODO claim must never enter synthesis or discovery questions
+    mf = RegistryCompany(
+        nip="5832671977",
+        name="LPP RETAIL SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ",
+        krs="0000188787",
+        status_vat="Czynny",
+    )
+    mf_src = Source(
+        source_id="mf-vat-5832671977-20261219T000000000000Z",
+        title="MF VAT",
+        url=HttpUrl(
+            "https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/5832671977?date=2026-12-19"
+        ),
+        retrieved_at=datetime.now(UTC),
+    )
+    monkeypatch.setattr("company_bi.bi_pipeline.lookup_registry_company", lambda n, d: (mf, mf_src))
+    monkeypatch.setattr(
+        "company_bi.bi_pipeline.lookup_krs_company",
+        lambda k: KrsLookupOutcome(error_code="KRS_NONE", error_message="no krs"),
+    )
+
+    async def fake_collect(**_kwargs: Any) -> bi_sources.CollectedSources:
+        src = bi_sources.BISource(
+            source_id="web-page-008",
+            title="Polityka Prywatności Rekrutacje LPP Retail",
+            url=HttpUrl(
+                "https://www.lpp.com/polityka-prywatnosci/polityka-prywatnosci-rekrutacje-lpp-retail"
+            ),
+            retrieved_at=datetime.now(UTC),
+            kind="web_page",
+            full_text=True,
+        )
+        return bi_sources.CollectedSources(
+            sources=[src], texts={"web-page-008": rodo_page_text}, search_provider="tavily"
+        )
+
+    monkeypatch.setattr("company_bi.bi_pipeline.collect_web_intelligence", fake_collect)
+    draft_json = ExtractionDraft(
+        business_claims=[
+            ExtractedClaim(
+                field="what_company_does",
+                statement="LPP Retail prowadzi postępowania rekrutacyjne.",
+                source_ids=["web-page-008"],
+                quote=rodo_quote,
+            ),
+            ExtractedClaim(
+                field="business_model",
+                statement="Spółka sprzedaje narzędzia do testów predyspozycji kandydatów.",
+                source_ids=["web-page-008"],
+                quote=bm_quote,
+            ),
+        ]
+    ).model_dump_json()
+
+    stage_calls = 0
+
+    def fake_build_model(_spec: object, **_kw: Any) -> tuple[Any, None, dict[str, float]]:
+        async def _model_fn(_msgs: Any, _info: Any) -> Any:
+            nonlocal stage_calls
+            stage_calls += 1
+            from pydantic_ai.messages import ModelResponse, TextPart
+
+            if stage_calls == 1:
+                return ModelResponse(parts=[TextPart(content=draft_json)])
+            return ModelResponse(parts=[TextPart(content="{}")])
+
+        return FunctionModel(_model_fn), None, {"timeout": 10.0}
+
+    monkeypatch.setattr("company_bi.bi_pipeline._build_model", fake_build_model)
+    outcome = generate_bi_report(
+        "5832671977", output_dir=tmp_path / "lpp_rodo", model="openai:gpt-test", use_ai=True
+    )
+    assert outcome.ok and outcome.report is not None
+    assert outcome.report.business_profile.what_company_does.state != "supported"
+    assert all(f.state != "supported" for f in outcome.report.business_profile.business_model)
+    assert "rekrutacy" not in outcome.report.executive_summary.casefold()
+    assert not any("predyspozycji" in q.casefold() for q in outcome.report.discovery_questions)

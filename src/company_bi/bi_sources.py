@@ -251,10 +251,12 @@ def _is_non_official_host(host: str) -> bool:
 def _search_priority(url: str, official_domain: str | None) -> int:
     host = (urlsplit(url).hostname or "").lower()
     dom = registrable_domain(host)
-    if official_domain and dom == official_domain:
+    if official_domain and dom == official_domain and not is_legal_or_hr_page(url):
         return 0
-    if any(host == d or host.endswith(f".{d}") for d in _DIRECTORY_DEMOTE) or (
-        _NON_OFFICIAL_HOST_LABEL_RE.search(host)
+    if (
+        is_legal_or_hr_page(url)
+        or any(host == d or host.endswith(f".{d}") for d in _DIRECTORY_DEMOTE)
+        or _NON_OFFICIAL_HOST_LABEL_RE.search(host)
     ):
         return 2
     return 1

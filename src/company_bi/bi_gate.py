@@ -30,7 +30,7 @@ from company_bi.bi_models import (
     SynthesisVerdict,
     VerifiedFact,
 )
-from company_bi.bi_sources import short_company_name
+from company_bi.bi_sources import is_legal_or_hr_page, short_company_name
 from company_bi.models import EvidenceRef
 from company_bi.report import ReportFact
 
@@ -1262,6 +1262,27 @@ def _verify_financial_item_deterministically(
     return None
 
 
+_LEGAL_TEMPLATE_QUOTE_RE = re.compile(
+    r"(?:art\.\s*(?:6|9|13|14)\s*ust\.?\s*\d+[^.\n]{0,80}\bRODO\b|"
+    r"\b(?:klauzula\s+informacyjna|administrator\s+danych\s+osobowych|"
+    r"przetwarzani[ea]\s+danych\s+osobowych|dane\s+osobowe\s+kandydat[oó]w|"
+    r"polityka\s+(?:prywatno[sś]ci|cookies?)|pliki\s+cookies|"
+    r"regulamin\s+(?:serwisu|sklepu|świadczenia\s+usług)|kodeksu?\s+pracy|"
+    r"privacy\s+policy|privacy\s+notice|cookie\s+policy|data\s+controller|"
+    r"processing\s+of\s+personal\s+data|terms\s+(?:of\s+service|and\s+conditions)|"
+    r"ogłoszenie\s+o\s+prac[eę]|postępowani[ea]\s+rekrutacyjn\w*|"
+    r"wybranym\s+kandydatem|wysyłając\s+cv|aplikuj\s+(?:teraz|na\s+stanowisko))\b)",
+    re.IGNORECASE,
+)
+_LEGAL_STRONG_CTX_RE = re.compile(
+    r"(?:art\.\s*(?:6|9|13|14)\s*ust\.?\s*\d+[^.\n]{0,80}\bRODO\b|"
+    r"\b(?:klauzula\s+informacyjna|administrator\s+danych\s+osobowych|"
+    r"przetwarzani[ea]\s+danych\s+osobowych|dane\s+osobowe\s+kandydat[oó]w|"
+    r"kodeksu?\s+pracy|data\s+controller|processing\s+of\s+personal\s+data)\b)",
+    re.IGNORECASE,
+)
+
+
 def _verify_general_claim_deterministically(
     claim: ExtractedClaim,
     *,
@@ -1270,9 +1291,23 @@ def _verify_general_claim_deterministically(
     nip: str | None,
     krs: str | None,
     source_title: str = "",
+    source_url: str = "",
     reference_date: date | None = None,
 ) -> str | None:
     """Verify entity/scope, cited numeric consistency (with unit/rounding), and critical topics."""
+    if claim.field in {"what_company_does", "business_model", "products_services"}:
+        if (source_url or source_title) and is_legal_or_hr_page(source_url, source_title):
+            return (
+                "Source mismatch: privacy/RODO, cookie/terms, or recruitment notices "
+                "cannot substantiate core business operations or business model."
+            )
+        legal_win = quote_context_window(claim.quote, source_text, radius=160)
+        if _LEGAL_TEMPLATE_QUOTE_RE.search(claim.quote) or _LEGAL_STRONG_CTX_RE.search(legal_win):
+            return (
+                "Topic mismatch: privacy/RODO, cookie/terms, or recruitment boilerplate "
+                "cannot be published as core business operations or business model."
+            )
+
     table_ctx = _extract_table_and_header_context(claim.quote, source_text)
     entity_err = _check_entity_and_scope(
         claim_text=claim.statement,
