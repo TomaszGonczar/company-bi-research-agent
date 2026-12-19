@@ -38,6 +38,7 @@ from company_bi.registry import (
     KrsLookupOutcome,
     RegistryCompany,
     RegistryLookupError,
+    build_registry_activity_status,
     lookup_krs_company,
     lookup_registry_company,
 )
@@ -483,40 +484,12 @@ def _build_facts(
         facts.append(_unknown("legal_form", "Legal form", reason))
 
     # 6. Activity & VAT / registry status
-    status_parts: list[str] = []
-    status_refs: list[EvidenceRef] = []
-    has_risk_flag = False
-    if mf.vat_status:
-        status_parts.append(f"VAT: {mf.vat_status}")
-        status_refs.append(_ref(mf_source_id, "statusVat", mf.vat_status))
-    if mf.removal_date:
-        restored = mf.restoration_date is not None and mf.restoration_date >= mf.removal_date
-        if not restored:
-            has_risk_flag = True
-        status_parts.append(f"MF removalDate: {mf.removal_date.isoformat()}")
-        status_refs.append(_ref(mf_source_id, "removalDate", mf.removal_date.isoformat()))
-    if krs_data and krs_source_id:
-        if krs_data.dzial6_flags:
-            has_risk_flag = True
-            flags_str = ", ".join(krs_data.dzial6_flags)
-            status_parts.append(f"KRS dzial6 flags: {flags_str}")
-            status_refs.append(_ref(krs_source_id, "dzial6", krs_data.dzial6_flags))
-        elif krs_data.last_entry_date:
-            entry_info = (
-                f"KRS active entry #{krs_data.last_entry_no} ({krs_data.last_entry_date.isoformat()})"
-                if krs_data.last_entry_no is not None
-                else f"KRS active entry ({krs_data.last_entry_date.isoformat()})"
-            )
-            if krs_data.dzial6_mergers:
-                entry_info += "; M&A/transformation history in KRS dzial6"
-            status_parts.append(entry_info)
-            status_refs.append(
-                _ref(
-                    krs_source_id,
-                    "naglowekA.dataOstatniegoWpisu",
-                    krs_data.last_entry_date.isoformat(),
-                )
-            )
+    status_parts, raw_status_refs, has_risk_flag, active_alerts = build_registry_activity_status(
+        mf, mf_source_id, krs_data, krs_source_id
+    )
+    status_refs = [_ref(sid, label, val) for sid, label, val in raw_status_refs]
+    if active_alerts:
+        limitations.insert(0, f"UWAGA STATUS PRAWNY: {'; '.join(active_alerts)}.")
     if status_parts:
         status_value = "; ".join(status_parts)
         if has_risk_flag:
@@ -526,7 +499,7 @@ def _build_facts(
                     "Activity & registry status",
                     status_value,
                     status_refs,
-                    "Registry returned VAT removal or KRS section 6 (liquidation/restructuring/insolvency) markers; verify manually.",
+                    "Wykryto aktywne zdarzenie statusowe w rejestrach (upadłość, likwidacja, restrukturyzacja, zawieszenie działalności lub wykreślenie z VAT); wymagana weryfikacja.",
                 )
             )
         else:

@@ -1801,7 +1801,15 @@ def build_verified_fact_registry(
         registry.append(entry)
 
     for f in identity_facts:
-        if f.state != "supported" or not f.value:
+        is_status_alert = (
+            f.key == "activity_status"
+            and f.state == "uncertain"
+            and bool(f.value)
+            and bool(f.evidence)
+        )
+        if f.state != "supported" and not is_status_alert:
+            continue
+        if not f.value:
             continue
         if exclude_non_krs_pii and is_non_krs and f.key in {"address", "regon"}:
             continue
@@ -1810,7 +1818,7 @@ def build_verified_fact_registry(
                 fact_id=f"id:{f.key}",
                 subject_nip=subject_nip,
                 section="identity",
-                category=f.key,
+                category="activity_status_alert" if is_status_alert else f.key,
                 label=f.label,
                 statement=str(f.value),
                 source_ids=[ref.source_id for ref in f.evidence],
@@ -1980,7 +1988,26 @@ def build_deterministic_fallback_synthesis(
     krs_fact = by_id.get("id:krs")
     regon_fact = by_id.get("id:regon")
     pkd = by_id.get("id:pkd")
+    status_fact = by_id.get("id:activity_status")
     what_does = by_id.get("profile:what_does")
+
+    observations: list[DraftInsight] = []
+    if status_fact and (
+        status_fact.category == "activity_status_alert" or "AKTYWNE" in status_fact.statement
+    ):
+        alert_text = f"UWAGA STATUS PRAWNY: {status_fact.statement.rstrip('.')}."
+        summary_parts.append(alert_text)
+        used_sources.extend(status_fact.source_ids)
+        used_fact_ids.append(status_fact.fact_id)
+        observations.append(
+            DraftInsight(
+                text=alert_text,
+                basis_source_ids=list(status_fact.source_ids),
+                supporting_fact_ids=[status_fact.fact_id],
+                item_type="FACTUAL_SUMMARY",
+            )
+        )
+
     id_parts = [f"NIP {nip}"]
     if krs_fact:
         id_parts.append(f"KRS {krs_fact.statement}")
@@ -2000,6 +2027,15 @@ def build_deterministic_fallback_synthesis(
         used_sources.extend(pkd.source_ids)
         used_fact_ids.append(pkd.fact_id)
     summary_parts.append(f"{base}.")
+    if (
+        status_fact
+        and "HISTORYCZNE" in status_fact.statement
+        and status_fact.fact_id not in used_fact_ids
+    ):
+        hist_text = f"Status rejestrowy: {status_fact.statement.rstrip('.')}."
+        summary_parts.append(hist_text)
+        used_sources.extend(status_fact.source_ids)
+        used_fact_ids.append(status_fact.fact_id)
 
     if what_does:
         summary_parts.append(what_does.statement.rstrip(".") + ".")
@@ -2031,7 +2067,6 @@ def build_deterministic_fallback_synthesis(
         "niezweryfikowana narracja AI została ograniczona lub pominięta."
     )
 
-    observations: list[DraftInsight] = []
     for vf in [
         vf for vf in registry if vf.fact_id.startswith(("profile:products:", "profile:markets:"))
     ][:2]:
@@ -2833,6 +2868,19 @@ def apply_synthesis_verdicts(
         exec_fact_ids = det_fallback.executive_summary_fact_ids
     else:
         exec_summary = " ".join(exec_sents)
+    status_vf = next((vf for vf in registry if vf.fact_id == "id:activity_status"), None)
+    if (
+        status_vf is not None
+        and status_vf.category == "activity_status_alert"
+        and not re.search(
+            r"upadłoś|likwidac|zawieszen|wykreśl|restrukturyz|insolven|suspend|bankrupt",
+            exec_summary,
+            re.IGNORECASE,
+        )
+    ):
+        exec_summary = f"UWAGA STATUS PRAWNY: {status_vf.statement.rstrip('.')}. {exec_summary}"
+        if status_vf.fact_id not in exec_fact_ids:
+            exec_fact_ids = [status_vf.fact_id, *exec_fact_ids]
 
     def _collect_section(sec: str) -> list[DraftInsight]:
         return [
