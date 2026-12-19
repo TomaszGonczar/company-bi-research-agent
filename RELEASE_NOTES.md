@@ -1,3 +1,26 @@
+# Release Notes — NIPtoCompanyBI `v0.5.1` *(Draft — Pending PR Merge)*
+
+**Target Release:** `v0.5.1` (`fix/v0.5.1-pretest-audit` → `main`)  
+**Supersedes:** `v0.5.0` (`eded529`)
+
+## Post-Audit Reliability & Evidence Gate Fixes (`v0.5.1`)
+
+1. **Legal & Distress Status Visibility (`registry.py`, `report.py`, `bi_pipeline.py`, `bi_gate.py`):**
+   - Parsed KRS `dzial6` proceedings (`postepowanieUpadlosciowe` including syndyk name, `likwidacja`, `postepowanieRestrukturyzacyjne...`, `zawieszenieWznowienie`) separating active proceedings from closed/historical filings and VAT removals (`removalDate`), surfacing active alerts first in Snapshot, deterministic fallback summaries, and AI synthesis.
+2. **Related-Entity Official Website Guard (`bi_sources.py`, `bi_pipeline.py`):**
+   - Excluded legal/privacy/career subpaths from root-domain promotion and verified domain pages/homepages for conflicting parent/group NIP/KRS numbers, capping mismatched domains at `UNCERTAIN` (`"Witryna podmiotu powiązanego"`).
+3. **Legal/RODO Template & Aggregator Filtering (`bi_sources.py`, `bi_gate.py`):**
+   - Blocked GDPR/RODO/privacy/cookie/terms/recruitment templates from supporting `what_company_does`, `products_services`, or `business_model`.
+   - Downgraded third-party aggregator financials lacking explicit scope & period and undated aggregator headcount/undated marketing scale counters to `UNCERTAIN`.
+4. **Full-Year Financial Currency & Quote Precision (`bi_sources.py`, `bi_gate.py`, `bi_pipeline.py`):**
+   - Ranked investor/annual-report URLs ahead of old archives, contacts, and interim quarterly news; annotated older/interim financial periods when KRS or non-aggregator sources confirm a newer fiscal year without extracted full-year numbers; enforced quote verification for secondary numbers and percentages inside financial values.
+5. **Extraction Noise Filtering & Compact Retry (`bi_sources.py`, `bi_pipeline.py`):**
+   - Filtered `scribd.com` / `"Client Challenge"` anti-bot stubs and HR recruitment domains from extraction corpora (`24k` primary cap) and added a single compact-corpus retry (`10k`, max 6 sources) on `UnexpectedModelBehavior` while preserving full deterministic registry fallback on double failure.
+6. **Documentation Alignment:**
+   - Updated `README.md`, `DEMO_DEPLOYMENT_OPTIONS.md`, and `STATUS.md` to document the temporary hosted demo wrapper, clarify model qualification boundaries (`openai-codex:gpt-6-luna` vs hosted `openrouter:mistralai/mistral-5-nano`), and correct Quick Start batch/script examples.
+
+---
+
 # Release Notes — NIPtoCompanyBI `v0.5.0`
 
 **Target Release:** `v0.5.0` (`main`)  

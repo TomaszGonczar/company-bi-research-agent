@@ -1,8 +1,8 @@
-# NIPtoCompanyBI — Demo Deployment Options Assessment (Read-Only)
+# NIPtoCompanyBI — Demo Deployment Options Assessment & Active Demo Architecture
 
-**Date:** 2026-12-18  
-**Scope:** Architecture and operational evaluation of three ways to share the current portfolio release (`TomaszGonczar/delivery-v010`) for demonstration or invited testing.  
-**Decision Status:** Read-only assessment; no remote deployment or change to the loopback `Host`/`Origin` security policy has been implemented.
+**Date:** 2026-12-19  
+**Scope:** Architecture and operational evaluation of sharing the portfolio release (`v0.5.0` / `v0.5.1`) for demonstration or invited testing.  
+**Decision Status:** Read-only assessment completed; an isolated **Hosted Demo** variant (Tailscale Funnel HTTPS → Caddy per-user Basic Auth → per-tester isolated containers) is active for invited testing without altering `src/company_bi/web.py`'s loopback `Host`/`Origin` security boundary.
 
 ---
 
@@ -88,4 +88,4 @@ Deploy NIPtoCompanyBI inside a single-instance container/VM (e.g., Debian VPS / 
 | --- | --- |
 | **Portfolio showcase & engineering evaluation (now)** | **Option 1 (GitHub local clone + `uv`)** — requires zero changes to `web.py` security policy, gives zero-cost offline tests + Snapshot + Deep BI cleanly. |
 | **Live interview demonstration (on host's own server/screen)** | **Option 2 (Debian + Tailscale + SSH/private loopback or owner screen share)** — keeps `127.0.0.1` trust boundary intact cleanly with $0 infrastructure overhead. |
-| **Asynchronous external testers without local Python setup** | **Option 3 (Temporary auth-gated VPS)** — only after adding authenticating proxy, rate limits, budget-capped API key, Tavily key (avoiding datacenter Bing throttling), and isolated/ephemeral storage per test window. |
+| **Asynchronous external testers without local Python setup** | **Option 3 (Temporary auth-gated hosted demo)** — deployed for invited testing using `Tailscale Funnel → Caddy (per-user bcrypt Basic Auth + strict Host allowlist) → one isolated read-only container per tester` on top of unmodified `web.py` loopback checks, with `openrouter:mistralai/mistral-5-nano` guarded by per-tester daily quotas & USD spend caps and public CSV batch disabled. Known trade-off vs. reverse-proxy hardening checklists: Funnel exposes Basic Auth directly on the public internet without external IP allowlisting or proxy-level rate limiting (`caddy-ratelimit`), relying instead on high-entropy per-tester passwords and OpenRouter key credit caps. |
