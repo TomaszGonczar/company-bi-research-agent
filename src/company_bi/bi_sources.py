@@ -249,6 +249,19 @@ def _is_non_official_host(host: str) -> bool:
     return bool(_NON_OFFICIAL_HOST_LABEL_RE.search(clean))
 
 
+_ANNUAL_FIN_SOURCE_RE = re.compile(
+    r"(?:\bir\.|/raport[-_ ]?roczn|/sprawozdani|/relacj|/inwestor|/wyniki[-_ ]?roczn|"
+    r"\braport\s+roczny\b|\bsprawozdanie\s+finansowe\b|\bannual\s+report\b|\bwyniki\s+za\s+20\d{2}\b)",
+    re.IGNORECASE,
+)
+_LOW_SIGNAL_SOURCE_RE = re.compile(
+    r"(?:/(?:kontakt|contact|kariera|career|praca)\b|branch_cat=|/meetings/20(?:0\d|1\d|2[0-3])\b|"
+    r"\b(?:kwarta[łl]\w*|q[1-3]\b|[1-3]q\b|półrocz\w*|h1\b)\b)",
+    re.IGNORECASE,
+)
+_SOURCE_YEAR_RE = re.compile(r"\b(20(?:1[5-9]|2[0-9]))\b")
+
+
 def _search_priority(url: str, official_domain: str | None) -> int:
     host = (urlsplit(url).hostname or "").lower()
     dom = registrable_domain(host)
@@ -261,6 +274,18 @@ def _search_priority(url: str, official_domain: str | None) -> int:
     ):
         return 2
     return 1
+
+
+def _search_sort_key(result: SearchResult, official_domain: str | None) -> tuple[int, int, int]:
+    """Rank official/IR and newer annual financial pages ahead of contact/old/interim pages."""
+    tier = _search_priority(result.url, official_domain)
+    combined = f"{result.url} {result.title} {result.snippet}"
+    is_annual = bool(_ANNUAL_FIN_SOURCE_RE.search(combined))
+    is_low_sig = bool(_LOW_SIGNAL_SOURCE_RE.search(f"{result.url} {result.title}"))
+    fin_rank = 0 if (is_annual and not is_low_sig) else (2 if is_low_sig else 1)
+    years = [int(y) for y in _SOURCE_YEAR_RE.findall(f"{result.url} {result.title}")]
+    year_rank = -max(years) if years else 0
+    return (tier, fin_rank, year_rank)
 
 
 def _string(value: object) -> str | None:
@@ -903,9 +928,7 @@ async def collect_web_intelligence(
         official_dom = (
             registrable_domain(urlsplit(official_site).hostname or "") if official_site else None
         )
-        prioritized = sorted(
-            useful_results, key=lambda item: _search_priority(item.url, official_dom)
-        )
+        prioritized = sorted(useful_results, key=lambda item: _search_sort_key(item, official_dom))
         fetch_candidates: list[SearchResult] = []
         domain_counts: dict[str, int] = {}
         for item in prioritized:

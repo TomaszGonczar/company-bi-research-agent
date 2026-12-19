@@ -32,6 +32,7 @@ from company_bi.bi_gate import (
     _verify_event_deterministically,
     _verify_financial_item_deterministically,
     _verify_general_claim_deterministically,
+    annotate_stale_financial_items,
     apply_semantic_verdicts,
     apply_synthesis_verdicts,
     as_analysis_items,
@@ -40,6 +41,7 @@ from company_bi.bi_gate import (
     collect_supported_candidates_for_semantic_check,
     collect_topic_overlap_diagnostics,
     compute_verified_financial_ratios,
+    detect_newer_full_year_in_sources,
     norm_quote,
     prepare_and_prevalidate_synthesis,
     quote_matches,
@@ -115,7 +117,9 @@ _EXTRACTION_INSTRUCTIONS = (
     "Do NOT derive what_company_does, products_services, or business_model from RODO/GDPR "
     "clauses, privacy/cookie policies, website T&Cs, or job/recruitment boilerplate. "
     "3) Financial items require an explicit metric, reporting period (e.g. '2025' or "
-    "'01.01.2025-31.12.2025'), value, and currency. Never invent numbers or extrapolate. "
+    "'01.01.2025-31.12.2025'), value, and currency. Prefer the latest FULL-YEAR (FY / cały rok) "
+    "financial results over older years or interim Q1/H1 figures when available in the sources. "
+    "Never invent numbers or extrapolate. "
     "4) Extract up to 5 concrete products/services, industries (always extract explicit sector/"
     "industry claims when stated in sources), customer segments, markets, "
     "business model claims, organizational facts (employees, management names if stated in "
@@ -1251,7 +1255,31 @@ def _verify_extraction(
             )
         )
 
+    fin_seed_count = len(fin_items_seed)
+    newer_fy, web_backed_fy = detect_newer_full_year_in_sources(
+        krs_data.latest_financial_filing if krs_data else None,
+        sources_by_id,
+        texts,
+        reference_date=reference_date,
+    )
+    stale_fin_warning = annotate_stale_financial_items(
+        fin_items,
+        seed_count=fin_seed_count,
+        newer_full_year=newer_fy,
+        web_backed_year=web_backed_fy,
+    )
+    has_revenue_or_profit = any(f.state == "supported" for f in fin_items[fin_seed_count:])
+
     fin_gaps: list[str] = []
+    if stale_fin_warning:
+        fin_gaps.append(stale_fin_warning)
+        gaps.append(
+            GapItem(
+                area="Aktualność danych finansowych",
+                description=stale_fin_warning,
+                kind="uncertain",
+            )
+        )
     if not has_revenue_or_profit:
         fin_gaps.append(
             "No verified revenue, net result, or profitability figures with explicit period "

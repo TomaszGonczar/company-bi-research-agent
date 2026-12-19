@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -14,22 +14,27 @@ from pydantic_ai.models.function import FunctionModel
 
 from company_bi import bi_sources
 from company_bi.bi_gate import (
+    _verify_event_deterministically,
     _verify_financial_item_deterministically,
     _verify_general_claim_deterministically,
+    annotate_stale_financial_items,
     apply_synthesis_verdicts,
     build_verified_fact_registry,
+    detect_newer_full_year_in_sources,
 )
 from company_bi.bi_models import (
     BatchSynthesisVerificationDraft,
     ExtractedClaim,
+    ExtractedEvent,
     ExtractedFinancial,
     ExtractionDraft,
+    FinancialItem,
     SynthesisItem,
     SynthesisVerdict,
 )
-from company_bi.bi_pipeline import generate_bi_report
-from company_bi.models import Source
-from company_bi.registry import KrsLookupOutcome, RegistryCompany, _parse_krs_odpis
+from company_bi.bi_pipeline import _verify_extraction, generate_bi_report
+from company_bi.models import EvidenceRef, Source
+from company_bi.registry import KrsCompany, KrsLookupOutcome, RegistryCompany, _parse_krs_odpis
 from company_bi.report import generate_report
 
 
@@ -685,3 +690,190 @@ def test_p1_4_aggregator_financials_headcount_and_undated_marketing() -> None:
         source_url="https://bioanaliza.example.pl/klienci",
     )
     assert q7_err is None
+
+
+def test_p1_5_stale_financial_period_ranking_and_unquoted_numbers() -> None:
+    """P1-5: Older/interim periods are annotated vs newer FY; unquoted figures fail gate."""
+    # 1. Search ranking prefers investor annual report URLs over contact/old archive/Q1 news
+    candidates = [
+        bi_sources.SearchResult(
+            title="Contact - Auto Partner",
+            url="https://autopartner.com/en/contact",
+            snippet="Biuro",
+        ),
+        bi_sources.SearchResult(
+            title="Archiwa 2018 - Auto Partner",
+            url="https://autopartner.com/meetings/2018",
+            snippet="Historia",
+        ),
+        bi_sources.SearchResult(
+            title="Raporty - Auto Partner",
+            url="https://ir.autopartner.com/raporty",
+            snippet="Raport roczny 2025",
+        ),
+        bi_sources.SearchResult(
+            title="Auto Partner z ponad 1 mld zł przychodów w I kwartale 2025 r.",
+            url="https://strefainwestorow.pl/wiadomosci/20250522/auto-partner-w-i-kwartale-2025-r",
+            snippet="Q1 2025",
+        ),
+    ]
+    ranked = sorted(candidates, key=lambda r: bi_sources._search_sort_key(r, "autopartner.com"))
+    assert ranked[0].url == "https://ir.autopartner.com/raporty"
+
+    # 2. Unquoted numbers in financial value or event summary never pass as SUPPORTED
+    unquoted_fin = _verify_financial_item_deterministically(
+        ExtractedFinancial(
+            metric="Przychody ze sprzedaży",
+            period="2025",
+            value="1,07 mld PLN",
+            currency="PLN",
+            source_ids=["web-page-016"],
+            quote="Auto Partner S.A. osiągnął ponad 1 mld zł przychodów w 2025 roku.",
+        ),
+        source_text="Auto Partner S.A. osiągnął ponad 1 mld zł przychodów w 2025 roku.",
+        company_name="AUTO PARTNER SPÓŁKA AKCYJNA",
+        nip="6340011017",
+        krs="0000291327",
+    )
+    assert unquoted_fin is not None
+
+    unquoted_pct = _verify_financial_item_deterministically(
+        ExtractedFinancial(
+            metric="Przychody ze sprzedaży",
+            period="2025",
+            value="4,42 mld PLN (marża 25%)",
+            currency="PLN",
+            source_ids=["web-page-018"],
+            quote="W 2025 r. Auto Partner S.A. wygenerował 4,42 mld PLN przychodów.",
+        ),
+        source_text="W 2025 r. Auto Partner S.A. wygenerował 4,42 mld PLN przychodów.",
+        company_name="AUTO PARTNER SPÓŁKA AKCYJNA",
+        nip="6340011017",
+        krs="0000291327",
+    )
+    assert unquoted_pct is not None and "25" in unquoted_pct
+
+    ev_err = _verify_event_deterministically(
+        ExtractedEvent(
+            title="Nowe centrum magazynowe",
+            summary="Spółka wynajęła 42 tys. mkw. powierzchni.",
+            event_date="2025-10",
+            source_ids=["web-page-021"],
+            quote="W październiku 2025 r. Auto Partner S.A. wynajął nowy magazyn w Bieruniu.",
+        ),
+        source_text="W październiku 2025 r. Auto Partner S.A. wynajął nowy magazyn w Bieruniu.",
+        company_name="AUTO PARTNER SPÓŁKA AKCYJNA",
+        nip="6340011017",
+        krs="0000291327",
+        reference_date=date(2026, 12, 19),
+    )
+    assert ev_err is not None and "absent from the cited quote" in ev_err
+
+    # 3. Stale Q1 2025 / FY2024 figures annotated & Q1 downgraded when FY2025 exists in KRS/sources
+    ir_src = bi_sources.BISource(
+        source_id="web-site-002",
+        title="Raporty — Auto Partner",
+        url=HttpUrl("https://ir.autopartner.com/raporty"),
+        retrieved_at=datetime.now(UTC),
+        kind="official_website",
+        full_text=True,
+    )
+    q1_src = bi_sources.BISource(
+        source_id="web-page-016",
+        title="Auto Partner Q1 2025",
+        url=HttpUrl("https://autopartner.com/q1-2025"),
+        retrieved_at=datetime.now(UTC),
+        kind="official_website",
+        full_text=True,
+    )
+    krs_meta = KrsCompany(
+        krs="0000291327",
+        register_type="P",
+        legal_name="AUTO PARTNER SPÓŁKA AKCYJNA",
+        latest_financial_filing="OD 01.01.2025 DO 31.12.2025 (filed 13.07.2026)",
+    )
+    seed_fin = [
+        FinancialItem(
+            metric="Latest annual financial report filed in KRS",
+            period="OD 01.01.2025 DO 31.12.2025 (filed 13.07.2026)",
+            value="Filed (metadata only; amounts in RDF XML/PDF)",
+            state="supported",
+            evidence=[
+                EvidenceRef(source_id="krs-p-0000291327", excerpt="OD 01.01.2025 DO 31.12.2025")
+            ],
+        )
+    ]
+    ir_text = (
+        "Auto Partner S.A. (NIP 6340011017): Skonsolidowany i jednostkowy raport roczny 2025 "
+        "opublikowany 15 kwietnia 2026 r."
+    )
+    q1_text = (
+        "Auto Partner S.A. w I kwartale 2025 r. (01.01.2025-31.03.2025) osiągnął przychody "
+        "1,07 mld PLN."
+    )
+    draft = ExtractionDraft(
+        financial_facts=[
+            ExtractedFinancial(
+                metric="Przychody ze sprzedaży",
+                period="01.01.2025-31.03.2025",
+                value="1,07 mld PLN",
+                currency="PLN",
+                source_ids=["web-page-016"],
+                quote=q1_text,
+            )
+        ]
+    )
+    _prof, fin, _org, _mkt, gaps = _verify_extraction(
+        draft=draft,
+        krs_data=krs_meta,
+        krs_source=None,
+        sources_by_id={"web-site-002": ir_src, "web-page-016": q1_src},
+        texts={"web-site-002": ir_text, "web-page-016": q1_text},
+        org_facts_seed=[],
+        fin_items_seed=seed_fin,
+        company_name="AUTO PARTNER SPÓŁKA AKCYJNA",
+        nip="6340011017",
+        krs="0000291327",
+        reference_date=date(2026, 12, 19),
+    )
+    q1_fact = fin.facts[1]
+    assert q1_fact.state != "supported"
+    assert "okres częściowy" in q1_fact.period
+    assert "2025" in q1_fact.period
+    assert any("nowszy pełny rok obrotowy (2025)" in g for g in fin.gaps)
+    assert any("Aktualność danych finansowych" in g.area for g in gaps)
+
+    # 4. Positive control: multi-year comparative table having SUPPORTED FY2025 keeps FY2024 clean
+    multi = [
+        *seed_fin,
+        FinancialItem(
+            metric="Przychody",
+            period="2025",
+            value="4,42 mld PLN",
+            currency="PLN",
+            state="supported",
+            evidence=[EvidenceRef(source_id="web-site-002", excerpt="2025: 4,42 mld PLN")],
+        ),
+        FinancialItem(
+            metric="Przychody",
+            period="2024",
+            value="4,10 mld PLN",
+            currency="PLN",
+            state="supported",
+            evidence=[EvidenceRef(source_id="web-site-002", excerpt="2024: 4,10 mld PLN")],
+        ),
+    ]
+    newer_fy, web_fy = detect_newer_full_year_in_sources(
+        krs_meta.latest_financial_filing,
+        {"web-site-002": ir_src},
+        {"web-site-002": ir_text},
+        reference_date=date(2026, 12, 19),
+    )
+    assert newer_fy == 2025 and web_fy == 2025
+    assert (
+        annotate_stale_financial_items(
+            multi, seed_count=1, newer_full_year=newer_fy, web_backed_year=web_fy
+        )
+        is None
+    )
+    assert multi[2].period == "2024" and multi[2].state == "supported"

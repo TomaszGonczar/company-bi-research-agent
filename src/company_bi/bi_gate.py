@@ -634,9 +634,34 @@ def _extract_publisher_ids(source_text: str) -> dict[str, object]:
     return {"nips": nips, "krs": krs_nums}
 
 
+_KRS_FULL_YEAR_RE = re.compile(
+    r"\bOD\s+01\.01\.(20\d{2})\s+DO\s+31\.12\.(20\d{2})\b",
+    re.IGNORECASE,
+)
+_INTERIM_DATE_RANGE_RE = re.compile(
+    r"\b(?:01\.01\.(20\d{2})\s*[-–—]\s*(?:31\.03|30\.06|30\.09)\.(20\d{2})|"
+    r"[1-3]\s*q\s*20\d{2}|20\d{2}\s*[/-]?\s*q[1-3])\b",
+    re.IGNORECASE,
+)
+_ANNUAL_SOURCE_PHRASE_RE = re.compile(
+    r"(?:(?:raport\w*\s+roczn\w*|sprawozdani\w*\s+(?:finansow\w*|zarządu)|"
+    r"wyniki\w*\s+(?:finansow\w*\s+)?roczn\w*|dane\s+finansowe\s+za\s+(?:cały\s+)?rok|"
+    r"przychody\s+(?:w|za)\s+(?:cały\s+)?rok|rok\s+obrotowy|annual\s+report|\bfy\s*)"
+    r"[^.\n]{0,35}?\b(20\d{2})\b|"
+    r"\b(20\d{2})\s*(?:r\.?|roku)?\s*(?:raport\w*\s+roczn\w*|sprawozdani\w*\s+finansow\w*|"
+    r"wyniki\w*\s+roczn\w*|annual\s+report))",
+    re.IGNORECASE,
+)
+_INTERIM_OR_FORWARD_CTX_RE = re.compile(
+    r"\b(?:kwarta[łl]\w*|q[1-4]|[1-4]q|półrocz\w*|polrocz\w*|h[12]|"
+    r"prognoz\w*|szacunk\w*|budżet\w*|plan\w*|cel\w*|strateg\w*)\b",
+    re.IGNORECASE,
+)
+
+
 def _is_interim_period(text: str) -> bool:
     stripped = _ANNUAL_TWELVE_MONTH_RE.sub(" ", text)
-    return bool(_INTERIM_RE.search(stripped))
+    return bool(_INTERIM_RE.search(stripped) or _INTERIM_DATE_RANGE_RE.search(stripped))
 
 
 def _extract_scale(text: str) -> float:
@@ -1243,6 +1268,36 @@ def _verify_financial_item_deterministically(
             "value in the cited quote."
         )
 
+    # Every additional numeric value (secondary amounts & percentages) in item.value must be backed
+    val_only_amounts = _extract_scaled_amounts_detailed(item.value, fallback_scale=currency_scale)
+    matched_val_nums: list[tuple[float, float]] = []
+    for v_raw, v_scale, v_scaled, v_dec in val_only_amounts:
+        if not any(
+            _amounts_match(
+                c_raw=v_raw,
+                c_scale=v_scale,
+                c_dec=v_dec,
+                q_scaled=q_scaled,
+                c_text=item.value,
+            )
+            for _, _, q_scaled, _ in target_q_amounts
+        ):
+            return f"Numeric value ({v_raw:g}) in financial value is absent from the cited quote."
+        matched_val_nums.append((v_raw, v_scaled))
+
+    quote_plain = _extract_plain_numbers(item.quote)
+    for num in _extract_plain_numbers(item.value):
+        if num.is_integer() and str(int(num)) in claim_years:
+            continue
+        if any(abs(num - qp) <= max(0.005 * abs(qp), 1e-6) for qp in quote_plain):
+            continue
+        if any(
+            abs(num - v_raw) < 1e-6 or abs(num - v_scaled) < 1e-6
+            for v_raw, v_scaled in matched_val_nums
+        ):
+            continue
+        return f"Numeric value ({num:g}) in financial value is absent from the cited quote."
+
     # Check prose period-value pairing conflicts ("100 mln w 2024 do 120 mln w 2025")
     pair_err = _prose_year_value_conflict(
         item.quote, claim_years, c_scaled, c_raw, c_scale, c_dec, c_text
@@ -1515,7 +1570,7 @@ def _verify_event_deterministically(
         # Ignore event year if validated separately below
         if ev.event_date and str(int(num)) in ev.event_date and num.is_integer():
             continue
-        if not any(abs(num - qn) <= max(0.015 * abs(qn), 1e-6) for qn in quote_nums):
+        if not any(abs(num - qn) <= max(0.005 * abs(qn), 1e-6) for qn in quote_nums):
             return f"Numeric value ({num:g}) in event summary is absent from the cited quote."
 
     # Recency check (last ~24 months; tolerate year-2)
@@ -3093,3 +3148,114 @@ def as_analysis_items(
         )
         for item in items
     ]
+
+
+def detect_newer_full_year_in_sources(
+    krs_filing: str | None,
+    sources_by_id: dict[str, BISource],
+    texts: dict[str, str],
+    *,
+    reference_date: date | None = None,
+) -> tuple[int | None, int | None]:
+    """Detect latest confirmed full fiscal year from KRS filing metadata and non-aggregator sources.
+
+    Returns ``(latest_full_year, web_backed_full_year)``.
+    """
+    ref_year = (reference_date or datetime.now(UTC).date()).year
+    krs_years: list[int] = []
+    if krs_filing:
+        for y1, y2 in _KRS_FULL_YEAR_RE.findall(krs_filing):
+            yr1, yr2 = int(y1), int(y2)
+            if yr1 == yr2 and ref_year - 5 <= yr2 <= ref_year:
+                krs_years.append(yr2)
+
+    web_years: list[int] = []
+    for sid, src in sources_by_id.items():
+        if src.kind not in {"official_website", "web_page", "web_search"}:
+            continue
+        src_url = str(src.url)
+        if is_aggregator_url(src_url) or is_legal_or_hr_page(src_url, src.title):
+            continue
+        body = f"{src.title}\n{texts.get(sid, '')}"
+        for match in _ANNUAL_SOURCE_PHRASE_RE.finditer(body):
+            yr_str = match.group(1) or match.group(2)
+            if not yr_str:
+                continue
+            yr = int(yr_str)
+            if not (ref_year - 5 <= yr <= ref_year):
+                continue
+            ctx = body[max(0, match.start() - 50) : min(len(body), match.end() + 50)]
+            if _INTERIM_OR_FORWARD_CTX_RE.search(ctx):
+                continue
+            web_years.append(yr)
+
+    all_years = [*krs_years, *web_years]
+    return (max(all_years) if all_years else None, max(web_years) if web_years else None)
+
+
+def annotate_stale_financial_items(
+    fin_items: list[FinancialItem],
+    *,
+    seed_count: int,
+    newer_full_year: int | None,
+    web_backed_year: int | None = None,
+) -> str | None:
+    """Annotate older/interim operational financial items when newer full-year financials exist."""
+    if newer_full_year is None:
+        return None
+    operational = fin_items[seed_count:]
+    if not operational:
+        return None
+
+    has_supported_newer_fy = any(
+        item.state == "supported"
+        and not _is_interim_period(item.period)
+        and not re.search(r"\b(?:31\.03|30\.06|30\.09)\.20\d{2}\b", item.period)
+        and any(int(y) >= newer_full_year for y in _YEAR_RE.findall(item.period))
+        for item in operational
+    )
+    if has_supported_newer_fy:
+        return None
+
+    stale_periods: list[str] = []
+    for item in operational:
+        yrs = [int(y) for y in _YEAR_RE.findall(item.period)]
+        if not yrs:
+            continue
+        max_yr = max(yrs)
+        is_interim_same_fy = max_yr == newer_full_year and (
+            _is_interim_period(item.period)
+            or bool(re.search(r"\b(?:31\.03|30\.06|30\.09)\.20\d{2}\b", item.period))
+        )
+        is_older_yr = max_yr < newer_full_year
+        if not (is_interim_same_fy or is_older_yr):
+            continue
+        stale_periods.append(item.period)
+        if "okres częściowy" not in item.period and "starszy okres" not in item.period:
+            note = (
+                f"okres częściowy — w KRS/źródłach dostępny pełny rok {newer_full_year}"
+                if is_interim_same_fy
+                else f"starszy okres — w KRS/źródłach wskazany nowszy pełny rok {newer_full_year}"
+            )
+            item.period = f"{item.period} ({note})"
+        # If web sources actually hold a newer full-year period, do not leave interim SUPPORTED
+        if (
+            is_interim_same_fy
+            and web_backed_year is not None
+            and web_backed_year >= newer_full_year
+            and item.state == "supported"
+        ):
+            item.state = "uncertain"
+            extra_reason = (
+                f"Okres częściowy/nieaktualny względem nowszych pełnorocznych danych za "
+                f"{newer_full_year}."
+            )
+            item.reason = f"{item.reason} | {extra_reason}" if item.reason else extra_reason
+
+    if not stale_periods:
+        return None
+    unique_periods = ", ".join(dict.fromkeys(stale_periods))
+    return (
+        f"Wyekstrahowano dane finansowe za starszy lub niepełny okres ({unique_periods}), "
+        f"mimo że KRS/źródła wskazują na nowszy pełny rok obrotowy ({newer_full_year})."
+    )
