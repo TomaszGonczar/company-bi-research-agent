@@ -1,6 +1,6 @@
-# Release Notes — NIPtoCompanyBI `v0.5.1` *(Draft — Pending PR Merge)*
+# Release Notes — NIPtoCompanyBI `v0.5.1`
 
-**Target Release:** `v0.5.1` (`fix/v0.5.1-pretest-audit` → `main`)  
+**Target Release:** `v0.5.1` (`main`, merged from PR `#4`)  
 **Supersedes:** `v0.5.0` (`eded529`)
 
 ## Post-Audit Reliability & Evidence Gate Fixes (`v0.5.1`)
