@@ -41,6 +41,7 @@ _SKIP_DOMAINS = (
     "bing.com",
     "google.com",
     "duckduckgo.com",
+    "scribd.com",
     *_SOCIAL_DOMAINS,
 )
 _SKIP_EXTENSIONS = (
@@ -67,6 +68,7 @@ _DIRECTORY_DEMOTE = (
     "rejestr.io",
     "aleo.com",
     "bizraport.pl",
+    "analizafirm.pl",
     "bizscope.pl",
     "firmy.ai",
     "monitorb.pl",
@@ -129,7 +131,7 @@ _NON_OFFICIAL_EXACT_DOMAINS = (
 )
 _NON_OFFICIAL_HOST_LABEL_RE = re.compile(
     r"(?:^|\.)(?:cylex(?:-polska)?|kompass|dnb|emis|zoominfo|owler|crunchbase|"
-    r"krs-online|krs-pobierz|bizraport|panoramafirm|biznesfinder|oferteo|"
+    r"krs-online|krs-pobierz|bizraport|analizafirm|panoramafirm|biznesfinder|oferteo|"
     r"gowork|znanylekarz|wikipedia|rejestr|ekrs|bip)\.",
     re.IGNORECASE,
 )
@@ -153,6 +155,51 @@ _LEGAL_SUFFIX_RE = re.compile(
     r"SPÓŁKA\s+KOMANDYTOWA|SPÓŁKA\s+JAWNA|SP\.?\s*Z\s*O\.?\s*O\.?|S\.?\s*A\.?)\b",
     re.IGNORECASE,
 )
+_LEGAL_OR_HR_SUBPATH_RE = re.compile(
+    r"/(?:polityka[-_ ]?prywatnosci|privacy[-_ ]?policy|rodo|gdpr|regulamin|terms|"
+    r"cookies?|kariera|career|careers|rekrutacj[ae]|recruitment|praca|"
+    r"informacj[ae][-_ ]o[-_ ]przetwarzaniu)(?:/|$|-)",
+    re.IGNORECASE,
+)
+_LEGAL_OR_HR_TITLE_RE = re.compile(
+    r"\b(?:polityka\s+prywatno[sś]ci|privacy\s+policy|klauzula\s+informacyjna|"
+    r"polityka\s+cookies|regulamin\s+(?:serwisu|sklepu)|przetwarzani[ea]\s+danych\s+osobowych|"
+    r"rodo\b|gdpr\b|rekrutacj\w*|recruitment\b)",
+    re.IGNORECASE,
+)
+_HR_SUBDOMAIN_RE = re.compile(
+    r"(?:^|\.)(?:rekrutacja|kariera|careers?|jobs?|recruitment)\.",
+    re.IGNORECASE,
+)
+_CONTACT_OR_HOME_PATH_RE = re.compile(
+    r"^/?(?:kontakt|contact|o-firmie|o-nas|about(?:-us)?|impressum|dane-firmy)?/?$",
+    re.IGNORECASE,
+)
+
+
+def is_aggregator_url(url: str) -> bool:
+    """Return True when URL points to a third-party company catalog or registry aggregator."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower().strip(".")
+    if not host:
+        return False
+    if any(host == dom or host.endswith(f".{dom}") for dom in _DIRECTORY_DEMOTE):
+        return True
+    if _NON_OFFICIAL_HOST_LABEL_RE.search(host):
+        return True
+    return bool(_PROFILE_PATH_RE.match(parts.path or ""))
+
+
+def is_legal_or_hr_page(url: str, title: str = "") -> bool:
+    """Return True for privacy/RODO/cookie/terms/career pages unsuitable for core ops claims."""
+    parsed = urlsplit(url)
+    host = parsed.hostname or ""
+    if _HR_SUBDOMAIN_RE.search(host):
+        return True
+    path = parsed.path or ""
+    if _LEGAL_OR_HR_SUBPATH_RE.search(path):
+        return True
+    return bool(title and _LEGAL_OR_HR_TITLE_RE.search(title))
 
 
 class FetchError(Exception):
@@ -211,16 +258,43 @@ def _is_non_official_host(host: str) -> bool:
     return bool(_NON_OFFICIAL_HOST_LABEL_RE.search(clean))
 
 
+_ANNUAL_FIN_SOURCE_RE = re.compile(
+    r"(?:\bir\.|/raport[-_ ]?roczn|/sprawozdani|/relacj|/inwestor|/wyniki[-_ ]?roczn|"
+    r"\braport\s+roczny\b|\bsprawozdanie\s+finansowe\b|\bannual\s+report\b|\bwyniki\s+za\s+20\d{2}\b)",
+    re.IGNORECASE,
+)
+_LOW_SIGNAL_SOURCE_RE = re.compile(
+    r"(?:/(?:kontakt|contact|kariera|career|praca)\b|branch_cat=|/meetings/20(?:0\d|1\d|2[0-3])\b|"
+    r"\b(?:kwarta[łl]\w*|q[1-3]\b|[1-3]q\b|półrocz\w*|h1\b)\b)",
+    re.IGNORECASE,
+)
+_SOURCE_YEAR_RE = re.compile(r"\b(20(?:1[5-9]|2[0-9]))\b")
+
+
 def _search_priority(url: str, official_domain: str | None) -> int:
     host = (urlsplit(url).hostname or "").lower()
     dom = registrable_domain(host)
-    if official_domain and dom == official_domain:
+    if official_domain and dom == official_domain and not is_legal_or_hr_page(url):
         return 0
-    if any(host == d or host.endswith(f".{d}") for d in _DIRECTORY_DEMOTE) or (
-        _NON_OFFICIAL_HOST_LABEL_RE.search(host)
+    if (
+        is_legal_or_hr_page(url)
+        or any(host == d or host.endswith(f".{d}") for d in _DIRECTORY_DEMOTE)
+        or _NON_OFFICIAL_HOST_LABEL_RE.search(host)
     ):
         return 2
     return 1
+
+
+def _search_sort_key(result: SearchResult, official_domain: str | None) -> tuple[int, int, int]:
+    """Rank official/IR and newer annual financial pages ahead of contact/old/interim pages."""
+    tier = _search_priority(result.url, official_domain)
+    combined = f"{result.url} {result.title} {result.snippet}"
+    is_annual = bool(_ANNUAL_FIN_SOURCE_RE.search(combined))
+    is_low_sig = bool(_LOW_SIGNAL_SOURCE_RE.search(f"{result.url} {result.title}"))
+    fin_rank = 0 if (is_annual and not is_low_sig) else (2 if is_low_sig else 1)
+    years = [int(y) for y in _SOURCE_YEAR_RE.findall(f"{result.url} {result.title}")]
+    year_rank = -max(years) if years else 0
+    return (tier, fin_rank, year_rank)
 
 
 def _string(value: object) -> str | None:
@@ -402,6 +476,27 @@ def _detect_html_encoding(response: httpx.Response) -> str:
         return "windows-1250"
 
 
+_ANTI_BOT_TITLE_RE = re.compile(
+    r"^(?:client\s+challenge|just\s+a\s+moment\.{0,3}|attention\s+required!|"
+    r"access\s+denied|are\s+you\s+a\s+robot\??|verify\s+you\s+are\s+human)$",
+    re.IGNORECASE,
+)
+_ANTI_BOT_BODY_RE = re.compile(
+    r"(?:enable\s+javascript\s+and\s+cookies\s+to\s+continue|"
+    r"checking\s+your\s+browser\s+before\s+accessing|"
+    r"cf-browser-verification|please\s+turn\s+javascript\s+on)",
+    re.IGNORECASE,
+)
+
+
+def is_anti_bot_wall(title: str, text: str) -> bool:
+    """Detect Cloudflare / bot-challenge stub pages so they do not pollute corpora or page slots."""
+    if _ANTI_BOT_TITLE_RE.match(title.strip()):
+        return True
+    head = text[:600]
+    return len(text) < 2000 and bool(_ANTI_BOT_BODY_RE.search(head))
+
+
 def _extract_page(
     response: httpx.Response, final_url: str, *, requested_url: str = ""
 ) -> FetchedPage:
@@ -485,6 +580,8 @@ def _extract_page(
             raw_text = f"{raw_text} | {footer_tail}".strip(" |")
     truncated = len(raw_text) > _MAX_PAGE_TEXT
     text = raw_text[:_MAX_PAGE_TEXT]
+    if is_anti_bot_wall(title, text):
+        raise FetchError("ANTI_BOT_WALL", "Page returned an anti-bot challenge")
     if len(text) < 40:
         raise FetchError("EMPTY_PAGE", "Page contained no meaningful text")
     links: list[tuple[str, str]] = []
@@ -601,18 +698,42 @@ def _website_registry_check(
     found_nips = [re.sub(r"[\s-]", "", m) for m in _LABELED_NIP_RE.findall(page_text)]
     valid_nips = [n for n in found_nips if len(n) == 10]
     foreign_nips = [n for n in valid_nips if n != target_nip]
-    if foreign_nips and target_nip not in compact_text:
+    if foreign_nips:
         return False, f"Domain displays a different entity NIP ({foreign_nips[0]})."
     if target_krs:
         found_krs = _LABELED_KRS_RE.findall(page_text)
         foreign_krs = [k for k in found_krs if k != target_krs]
-        if foreign_krs and target_krs not in compact_text:
+        if foreign_krs:
             return False, f"Domain displays a different entity KRS ({foreign_krs[0]})."
     if target_nip in compact_text:
         return True, None
-    if target_krs and target_krs in compact_text and not foreign_nips:
+    if target_krs and target_krs in compact_text:
         return True, None
     return False, None
+
+
+def check_domain_pages_conflict(
+    pages: list[tuple[str, str]],
+    target_nip: str,
+    target_krs: str | None = None,
+) -> str | None:
+    """Detect whether pages on a candidate domain identify another NIP/KRS entity."""
+    homepage_confirmed = False
+    other_conflicts: list[str] = []
+    for url, text in pages:
+        path = urlsplit(url).path or "/"
+        is_key_page = bool(_CONTACT_OR_HOME_PATH_RE.match(path))
+        confirmed, conflict = _website_registry_check(text, target_nip, target_krs)
+        if is_key_page:
+            if conflict:
+                return conflict
+            if confirmed and path in {"", "/"}:
+                homepage_confirmed = True
+        elif conflict:
+            other_conflicts.append(conflict)
+    if other_conflicts and not homepage_confirmed:
+        return other_conflicts[0]
+    return None
 
 
 def _looks_like_company_homepage(
@@ -624,12 +745,14 @@ def _looks_like_company_homepage(
     krs: str | None = None,
     page_title: str = "",
 ) -> bool:
-    """Confirm positive target-entity proof while excluding social profiles and directories."""
+    """Confirm target-entity proof while excluding social, legal, and directory pages."""
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
     if _is_non_official_host(host):
         return False
     if _PROFILE_PATH_RE.match(parts.path or ""):
+        return False
+    if is_legal_or_hr_page(url, page_title):
         return False
     if page_title and _DIRECTORY_TITLE_RE.search(page_title):
         return False
@@ -837,9 +960,7 @@ async def collect_web_intelligence(
         official_dom = (
             registrable_domain(urlsplit(official_site).hostname or "") if official_site else None
         )
-        prioritized = sorted(
-            useful_results, key=lambda item: _search_priority(item.url, official_dom)
-        )
+        prioritized = sorted(useful_results, key=lambda item: _search_sort_key(item, official_dom))
         fetch_candidates: list[SearchResult] = []
         domain_counts: dict[str, int] = {}
         for item in prioritized:
@@ -865,7 +986,7 @@ async def collect_web_intelligence(
                         f"External read failed ({urlsplit(item.url).netloc}): {outcome}"
                     )
 
-        # Verify website candidates strictly via entity NIP/KRS (never domain token alone)
+        # Verify website candidates strictly via entity NIP/KRS across all pages of the domain
         if official_site is None:
             for item in fetch_candidates:
                 cand_page = fetched_pages.get(item.url)
@@ -880,12 +1001,33 @@ async def collect_web_intelligence(
                     page_title=cand_page.title,
                 ):
                     parts = urlsplit(cand_page.url)
-                    collected.discovered_website = f"{parts.scheme}://{parts.netloc}"
-                    collected.discovered_website_evidence = cand_page.url
+                    cand_root = f"{parts.scheme}://{parts.netloc}"
+                    cand_dom = registrable_domain(parts.hostname or "")
                     extra_pages, extra_errs = await fetch_website_pages(
-                        collected.discovered_website, active_client, max_pages=3
+                        cand_root, active_client, max_pages=3
                     )
                     collected.warnings.extend(extra_errs)
+                    dom_pages: list[tuple[str, str]] = [
+                        (p.url, p.text)
+                        for p in (cand_page, *extra_pages, *fetched_pages.values())
+                        if registrable_domain(urlsplit(p.url).hostname or "") == cand_dom
+                    ]
+                    dom_conflict = check_domain_pages_conflict(dom_pages, nip, krs_number)
+                    if dom_conflict:
+                        collected.website_candidate = cand_root
+                        collected.website_candidate_conflict = True
+                        collected.website_candidate_reason = (
+                            f"Witryna podmiotu powiązanego ({cand_root}): {dom_conflict}"
+                        )
+                        for ep in extra_pages:
+                            if ep.url not in {p.url for p in fetched_pages.values()}:
+                                fetched_pages[ep.url] = ep
+                                useful_results.append(
+                                    SearchResult(title=ep.title, url=ep.url, snippet="")
+                                )
+                        continue
+                    collected.discovered_website = cand_root
+                    collected.discovered_website_evidence = cand_page.url
                     for ep in extra_pages:
                         if ep.url not in {p.url for p in fetched_pages.values()}:
                             add_source(
@@ -906,13 +1048,30 @@ async def collect_web_intelligence(
                 ):
                     parts = urlsplit(cand_page.url)
                     cand_root = f"{parts.scheme}://{parts.netloc}"
+                    cand_dom = registrable_domain(parts.hostname or "")
                     _, conflict_reason = _website_registry_check(cand_page.text, nip, krs_number)
+                    if not conflict_reason:
+                        # Probe homepage of related domain so parent NIP/KRS in footer is caught
+                        root_pages, _ = await fetch_website_pages(
+                            cand_root, active_client, max_pages=2
+                        )
+                        for rp in root_pages:
+                            if rp.url not in {p.url for p in fetched_pages.values()}:
+                                fetched_pages[rp.url] = rp
+                                useful_results.append(
+                                    SearchResult(title=rp.title, url=rp.url, snippet="")
+                                )
+                        dom_pages = [
+                            (p.url, p.text)
+                            for p in (*root_pages, cand_page, *fetched_pages.values())
+                            if registrable_domain(urlsplit(p.url).hostname or "") == cand_dom
+                        ]
+                        conflict_reason = check_domain_pages_conflict(dom_pages, nip, krs_number)
                     collected.website_candidate = cand_root
                     if conflict_reason:
                         collected.website_candidate_conflict = True
                         collected.website_candidate_reason = (
-                            f"Candidate domain ({cand_root}) is excluded as official website: "
-                            f"{conflict_reason}"
+                            f"Witryna podmiotu powiązanego ({cand_root}): {conflict_reason}"
                         )
                     else:
                         collected.website_candidate_reason = (

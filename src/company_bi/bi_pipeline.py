@@ -14,11 +14,13 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from time import monotonic
 from typing import Any, Literal
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 import httpx
 from openai import AsyncOpenAI
 from pydantic_ai import Agent, UsageLimits
+from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModel, OpenAIChatModelSettings
 from pydantic_ai.models.openai_codex import OpenAICodexModel
@@ -31,6 +33,7 @@ from company_bi.bi_gate import (
     _verify_event_deterministically,
     _verify_financial_item_deterministically,
     _verify_general_claim_deterministically,
+    annotate_stale_financial_items,
     apply_semantic_verdicts,
     apply_synthesis_verdicts,
     as_analysis_items,
@@ -39,6 +42,7 @@ from company_bi.bi_gate import (
     collect_supported_candidates_for_semantic_check,
     collect_topic_overlap_diagnostics,
     compute_verified_financial_ratios,
+    detect_newer_full_year_in_sources,
     norm_quote,
     prepare_and_prevalidate_synthesis,
     quote_matches,
@@ -67,8 +71,13 @@ from company_bi.bi_render import render_bi_html, render_bi_markdown
 from company_bi.bi_sources import (
     CollectedSources,
     SearchFn,
+    check_domain_pages_conflict,
     collect_web_intelligence,
+    is_aggregator_url,
+    is_anti_bot_wall,
+    is_legal_or_hr_page,
     normalize_website,
+    registrable_domain,
 )
 from company_bi.models import EvidenceRef, Source
 from company_bi.nip import InvalidNIP, validate_nip
@@ -77,6 +86,7 @@ from company_bi.registry import (
     KrsLookupOutcome,
     RegistryCompany,
     RegistryLookupError,
+    build_registry_activity_status,
     lookup_krs_company,
     lookup_registry_company,
 )
@@ -94,9 +104,9 @@ ProgressCallback = Callable[[int, int, str], None]
 
 _QUOTE_TRANS = str.maketrans({"„": '"', "”": '"', "«": '"', "»": '"', "’": "'", "‘": "'"})
 _SPACE_RE = re.compile(r"\s+")
-_MAX_CORPUS_CHARS = 32_000
-_MAX_PER_FULL_SOURCE = 4_500
-_MAX_PER_SNIPPET = 1_000
+_MAX_CORPUS_CHARS = 24_000
+_MAX_PER_FULL_SOURCE = 3_200
+_MAX_PER_SNIPPET = 900
 
 _EXTRACTION_INSTRUCTIONS = (
     "You are a precise B2B Business Intelligence analyst extracting structured facts about a "
@@ -108,8 +118,12 @@ _EXTRACTION_INSTRUCTIONS = (
     "text (no ellipses '...', no paraphrasing inside 'quote'). "
     "2) Only extract facts about the resolved legal entity (do not confuse similarly named "
     "firms or unrelated group subsidiaries without stating the relationship explicitly). "
+    "Do NOT derive what_company_does, products_services, or business_model from RODO/GDPR "
+    "clauses, privacy/cookie policies, website T&Cs, or job/recruitment boilerplate. "
     "3) Financial items require an explicit metric, reporting period (e.g. '2025' or "
-    "'01.01.2025-31.12.2025'), value, and currency. Never invent numbers or extrapolate. "
+    "'01.01.2025-31.12.2025'), value, and currency. Prefer the latest FULL-YEAR (FY / cały rok) "
+    "financial results over older years or interim Q1/H1 figures when available in the sources. "
+    "Never invent numbers or extrapolate. "
     "4) Extract up to 5 concrete products/services, industries (always extract explicit sector/"
     "industry claims when stated in sources), customer segments, markets, "
     "business model claims, organizational facts (employees, management names if stated in "
@@ -125,6 +139,10 @@ _SYNTHESIS_INSTRUCTIONS = (
     "1) Rely ONLY on verified_identity and verified_facts (cite their canonical fact_ids from "
     "verified_facts/verified_identity in 'supporting_fact_ids' and source IDs in "
     "'basis_source_ids'). Never cite unresolved areas or unverified facts. "
+    "If verified_identity includes an active legal status alert (bankruptcy/upadłość, liquidation, "
+    "restructuring, suspension, or VAT removal in id:activity_status), state it in the VERY FIRST "
+    "sentence of executive_summary with its date and source field; mark concluded proceedings "
+    "strictly as historical, never active. "
     "2) Never invent financial figures, share-capital-as-revenue, employee counts, dates, "
     "clients, suppliers, facilities, contracts, operational problems, or expansions. "
     "3) Keep each DraftInsight atomic (one clear point per item) and assign explicit item_type: "
@@ -345,6 +363,13 @@ def _build_model(
 ) -> tuple[Model | str, AsyncOpenAI | None, OpenAIChatModelSettings]:
     settings: OpenAIChatModelSettings = {"timeout": min(30.0, timeout_seconds)}
     if isinstance(model_spec, Model):
+        if isinstance(model_spec, OpenAICodexModel):
+            settings["openai_reasoning_effort"] = "low"
+        else:
+            settings["max_tokens"] = 4500
+        return model_spec, None, settings
+    if model_spec.startswith("openrouter:"):
+        settings["max_tokens"] = 4500
         return model_spec, None, settings
     if model_spec.startswith("openai:"):
         client = AsyncOpenAI(max_retries=0, timeout=timeout_seconds)
@@ -386,6 +411,10 @@ def _build_corpus_prompt(
     mf: RegistryCompany,
     krs: KrsCompany | None,
     collected: CollectedSources,
+    max_chars: int = _MAX_CORPUS_CHARS,
+    max_full: int = _MAX_PER_FULL_SOURCE,
+    max_snippet: int = _MAX_PER_SNIPPET,
+    max_sources: int | None = None,
 ) -> str:
     has_krs = krs is not None
     lines = [
@@ -412,13 +441,36 @@ def _build_corpus_prompt(
     lines.append("\n=== RETRIEVED WEB SOURCES ===")
 
     priority = {"official_website": 0, "web_page": 1, "web_search": 2}
-    ordered = sorted(collected.sources, key=lambda s: priority.get(s.kind, 3))
+    non_wall = [
+        s
+        for s in collected.sources
+        if (txt := collected.texts.get(s.source_id, "")) and not is_anti_bot_wall(s.title, txt)
+    ]
+    has_clean_non_legal = any(
+        not is_legal_or_hr_page(str(s.url), s.title) and not is_aggregator_url(str(s.url))
+        for s in non_wall
+    )
+    filtered = [
+        s
+        for s in non_wall
+        if not (has_clean_non_legal and is_legal_or_hr_page(str(s.url), s.title))
+    ]
+    ordered = sorted(
+        filtered,
+        key=lambda s: (
+            priority.get(s.kind, 3),
+            1 if is_aggregator_url(str(s.url)) else 0,
+        ),
+    )
     used = 0
+    included = 0
     for src in ordered:
+        if max_sources is not None and included >= max_sources:
+            break
         text = collected.texts.get(src.source_id, "")
         if not text:
             continue
-        cap = _MAX_PER_FULL_SOURCE if src.full_text else _MAX_PER_SNIPPET
+        cap = max_full if src.full_text else max_snippet
         safe_url = _minimize_text_for_llm(str(src.url), mf=mf, has_krs=has_krs)
         safe_title = _minimize_text_for_llm(src.title, mf=mf, has_krs=has_krs)
         snippet = _minimize_text_for_llm(text[:cap], mf=mf, has_krs=has_krs)
@@ -426,10 +478,11 @@ def _build_corpus_prompt(
             f"\n[SOURCE {src.source_id}] kind={src.kind} full_text={src.full_text} "
             f"url={safe_url} title={safe_title}\n{snippet}\n"
         )
-        if used + len(block) > _MAX_CORPUS_CHARS:
+        if used + len(block) > max_chars:
             continue
         lines.append(block)
         used += len(block)
+        included += 1
     return "\n".join(lines)
 
 
@@ -659,28 +712,20 @@ def _build_identity_and_krs_facts(
         )
 
     # Status (VAT + KRS dzial6)
-    status_parts: list[str] = []
-    status_refs: list[EvidenceRef] = []
-    risk_flag = False
-    if mf.vat_status:
-        status_parts.append(f"VAT: {mf.vat_status}")
-        status_refs.append(_ref(mf_id, "statusVat", mf.vat_status))
-    if mf.removal_date and not (mf.restoration_date and mf.restoration_date >= mf.removal_date):
-        risk_flag = True
-        status_parts.append(f"MF removalDate: {mf.removal_date.isoformat()}")
-        status_refs.append(_ref(mf_id, "removalDate", mf.removal_date.isoformat()))
-    if krs_data and krs_id:
-        if krs_data.dzial6_flags:
-            risk_flag = True
-            status_parts.append(f"KRS dzial6 flags: {', '.join(krs_data.dzial6_flags)}")
-            status_refs.append(_ref(krs_id, "dzial6", krs_data.dzial6_flags))
-        elif krs_data.last_entry_date:
-            entry_date_iso = krs_data.last_entry_date.isoformat()
-            msg = f"KRS active entry #{krs_data.last_entry_no} ({entry_date_iso})"
-            if krs_data.dzial6_mergers:
-                msg += "; M&A/transformation history in dzial6"
-            status_parts.append(msg)
-            status_refs.append(_ref(krs_id, "dataOstatniegoWpisu", entry_date_iso))
+    status_parts, raw_status_refs, risk_flag, active_alerts = build_registry_activity_status(
+        mf, mf_id, krs_data, krs_id
+    )
+    status_refs = [_ref(sid, label, val) for sid, label, val in raw_status_refs]
+    if active_alerts:
+        alert_text = "; ".join(active_alerts)
+        limitations.insert(0, f"UWAGA STATUS PRAWNY: {alert_text}.")
+        gaps.append(
+            GapItem(
+                area="Legal & registry status",
+                description=f"Aktywny status prawny/rejestrowy: {alert_text}.",
+                kind="uncertain",
+            )
+        )
     if status_parts:
         identity_facts.append(
             ReportFact(
@@ -690,7 +735,8 @@ def _build_identity_and_krs_facts(
                 value="; ".join(status_parts),
                 evidence=status_refs,
                 reason=(
-                    "Registry returned VAT removal or KRS section 6 distress markers."
+                    "Wykryto aktywne zdarzenie statusowe w rejestrach "
+                    "(upadłość, likwidacja, restrukturyzacja, zawieszenie lub wykreślenie z VAT)."
                     if risk_flag
                     else None
                 ),
@@ -805,11 +851,38 @@ def _build_identity_and_krs_facts(
             )
         )
     elif discovered_website_url:
+        disc_dom = registrable_domain(urlsplit(discovered_website_url).hostname or "")
+        dom_pages = [
+            (str(s.final_url or s.url), collected.texts.get(s.source_id, ""))
+            for s in collected.sources
+            if s.full_text
+            and registrable_domain(urlsplit(str(s.final_url or s.url)).hostname or "") == disc_dom
+        ]
+        dom_conflict = check_domain_pages_conflict(dom_pages, mf.nip, mf.krs)
         matching_src = next(
             (s for s in collected.sources if s.kind == "official_website"),
             None,
         )
-        if matching_src is not None:
+        if dom_conflict:
+            conflict_msg = (
+                f"Witryna podmiotu powiązanego ({discovered_website_url}): {dom_conflict}"
+            )
+            gaps.append(
+                GapItem(
+                    area="Official website",
+                    description=conflict_msg,
+                    kind="uncertain",
+                )
+            )
+            identity_facts.append(
+                ReportFact(
+                    key="website",
+                    label="Official website",
+                    state="unknown",
+                    reason=conflict_msg,
+                )
+            )
+        elif matching_src is not None:
             identity_facts.append(
                 ReportFact(
                     key="website",
@@ -844,11 +917,14 @@ def _build_identity_and_krs_facts(
             None,
         )
         if collected.website_candidate_conflict:
+            conflict_reason = (
+                collected.website_candidate_reason
+                or "Witryna podmiotu powiązanego: domena podaje identyfikatory innego podmiotu."
+            )
             gaps.append(
                 GapItem(
                     area="Official website",
-                    description=collected.website_candidate_reason
-                    or "Candidate website belongs to another NIP/KRS entity.",
+                    description=conflict_reason,
                     kind="uncertain",
                 )
             )
@@ -857,11 +933,7 @@ def _build_identity_and_krs_facts(
                     key="website",
                     label="Official website",
                     state="unknown",
-                    reason=collected.website_candidate_reason
-                    or (
-                        "No company website verified (related domain rejected due to "
-                        "conflicting registry IDs)."
-                    ),
+                    reason=conflict_reason,
                 )
             )
         elif cand_src is not None:
@@ -1035,6 +1107,7 @@ def _claim_to_fact(
             nip=nip,
             krs=krs,
             source_title=src_obj.title if src_obj else "",
+            source_url=str(src_obj.url) if src_obj else "",
             reference_date=reference_date,
         )
         if gate_err is not None:
@@ -1194,6 +1267,7 @@ def _verify_extraction(
                 nip=effective_nip,
                 krs=effective_krs,
                 source_title=fin_src.title if fin_src else "",
+                source_url=str(fin_src.url) if fin_src else "",
             )
             if fin_err is not None:
                 state = "uncertain"
@@ -1220,7 +1294,31 @@ def _verify_extraction(
             )
         )
 
+    fin_seed_count = len(fin_items_seed)
+    newer_fy, web_backed_fy = detect_newer_full_year_in_sources(
+        krs_data.latest_financial_filing if krs_data else None,
+        sources_by_id,
+        texts,
+        reference_date=reference_date,
+    )
+    stale_fin_warning = annotate_stale_financial_items(
+        fin_items,
+        seed_count=fin_seed_count,
+        newer_full_year=newer_fy,
+        web_backed_year=web_backed_fy,
+    )
+    has_revenue_or_profit = any(f.state == "supported" for f in fin_items[fin_seed_count:])
+
     fin_gaps: list[str] = []
+    if stale_fin_warning:
+        fin_gaps.append(stale_fin_warning)
+        gaps.append(
+            GapItem(
+                area="Aktualność danych finansowych",
+                description=stale_fin_warning,
+                kind="uncertain",
+            )
+        )
     if not has_revenue_or_profit:
         fin_gaps.append(
             "No verified revenue, net result, or profitability figures with explicit period "
@@ -1856,6 +1954,7 @@ async def generate_bi_report_async(
         openai_client: AsyncOpenAI | None = None
         model_settings: OpenAIChatModelSettings = {}
         ext_start = monotonic()
+        compact_retry_used = False
         try:
             notify(3, 5, "Extracting business, financial & market facts with AI…")
             resolved_model, openai_client, model_settings = _build_model(selected_model)
@@ -1867,11 +1966,45 @@ async def generate_bi_report_async(
                 retries=1,
             )
             async with asyncio.timeout(40):
-                ext_res = await extract_agent.run(
-                    corpus_prompt,
-                    usage_limits=UsageLimits(request_limit=4, total_tokens_limit=80_000),
-                    model_settings=model_settings,
-                )
+                try:
+                    ext_res = await extract_agent.run(
+                        corpus_prompt,
+                        usage_limits=UsageLimits(request_limit=4, total_tokens_limit=80_000),
+                        model_settings=model_settings,
+                    )
+                except UnexpectedModelBehavior as first_exc:
+                    msg_low = str(first_exc).casefold()
+                    if (
+                        isinstance(first_exc, ModelHTTPError)
+                        or "credit" in msg_low
+                        or "402" in msg_low
+                    ):
+                        raise
+                    compact_retry_used = True
+                    compact_prompt = _build_corpus_prompt(
+                        mf=mf_company,
+                        krs=krs_data,
+                        collected=collected,
+                        max_chars=10_000,
+                        max_full=1_800,
+                        max_snippet=500,
+                        max_sources=6,
+                    )
+                    compact_agent: Agent[None, ExtractionDraft] = Agent(
+                        resolved_model,
+                        output_type=ExtractionDraft,
+                        instructions=(
+                            _EXTRACTION_INSTRUCTIONS
+                            + "\nCOMPACT RETRY MODE: Return valid concise JSON (at most 2 items "
+                            "per category, short verbatim quotes under 220 characters)."
+                        ),
+                        retries=1,
+                    )
+                    ext_res = await compact_agent.run(
+                        compact_prompt,
+                        usage_limits=UsageLimits(request_limit=3, total_tokens_limit=40_000),
+                        model_settings=model_settings,
+                    )
             extraction_draft = ext_res.output
             reqs, inp, out = _extract_usage(ext_res)
             model_requests += reqs
@@ -1880,6 +2013,7 @@ async def generate_bi_report_async(
             ai_status = "ok"
             stage_telemetry["extraction"] = {
                 "status": "ok",
+                "compact_retry": compact_retry_used,
                 "duration_ms": max(0, int((monotonic() - ext_start) * 1000)),
                 "requests": reqs,
                 "input_tokens": inp,
@@ -1895,6 +2029,8 @@ async def generate_bi_report_async(
             )
             stage_telemetry["extraction"] = {
                 "status": "failed",
+                "error": type(exc).__name__,
+                "compact_retry": compact_retry_used,
                 "duration_ms": max(0, int((monotonic() - ext_start) * 1000)),
                 "requests": 0,
                 "input_tokens": 0,

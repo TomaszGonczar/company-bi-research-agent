@@ -140,6 +140,7 @@ uv run --frozen company-bi bi-batch examples/onboarding/sample_batch.csv --outpu
 Copy `.env.example` or pass environment variables (via `.env` / `--env-file /path/to/.env`):
 
 - **OpenAI API:** `OPENAI_API_KEY=...` and `COMPANY_BI_MODEL=openai:gpt-4o-mini` (or `openai:gpt-4o`).
+- **OpenRouter API (used by the hosted demo wrapper):** `OPENROUTER_API_KEY=...` and `COMPANY_BI_MODEL=openrouter:mistralai/mistral-5-nano`.
 - **PiRouter (OpenAI-compatible router):** `PIROUTER_API_KEY=...` and `COMPANY_BI_MODEL=pirouter:openai/gpt-4o-mini` (optional `PIROUTER_BASE_URL`).
 - **Local Codex CLI session:** uses `openai-codex:gpt-6-luna` via `codex login` without `OPENAI_API_KEY`.
 - **Search provider:** set `TAVILY_API_KEY=...` for cleaner enterprise/financial recall; falls back to anonymous Bing SERP retrieval when unset.
@@ -157,7 +158,7 @@ Supports Snapshot first (`Generate Snapshot`), async polling (`Generate Deep Int
 
 ```sh
 uv run --frozen company-bi bi 8371605871 --output-dir outputs
-uv run --frozen company-bi bi-batch examples/onboarding/sample_batch.csv --ai --yes-external --output-dir outputs
+uv run --frozen company-bi bi-batch examples/onboarding/sample_batch.csv --ai --output-dir outputs
 ```
 
 ### 6. Offline tests
@@ -169,17 +170,29 @@ TAVILY_API_KEY="" OPENAI_API_KEY="" LOGFIRE_TOKEN="" uv run --frozen pytest -q
 uv run --frozen ruff check .
 uv run --frozen ruff format --check src tests scripts
 uv run --frozen mypy src
-uv run --frozen python scripts/review_offline.py --output-dir /private/tmp/company-bi-review
-uv run --frozen python scripts/review_dossier.py --output-dir /private/tmp/company-bi-dossier
+uv run --frozen python scripts/review_offline.py --output-dir "$(mktemp -d)/review"
+uv run --frozen python scripts/review_dossier.py --output-dir "$(mktemp -d)/dossier"
 ```
 
 *(Note: `company-bi eval` exercises the legacy `research` module baseline, exiting `1` offline with `identity_correctness 10/10`, `supported_precision 12/12`, `unsupported_as_supported 0`, and `researched_recall 0/19`; it is kept strictly for historical comparison alongside the current `bi_pipeline`.)*
 
 ---
 
+## Hosted demo (invited testers only)
+
+A temporary hosted demo runs for invited testers. Access requires personal per-tester HTTP Basic Auth credentials delivered via one-time encrypted links; the service is not open for public self-signup.
+
+- **Path:** `HTTPS (Tailscale Funnel) → Caddy reverse proxy with per-user Basic Auth → one isolated single-tenant container per tester` (read-only root filesystem, dropped Linux capabilities, memory/CPU limits, and per-container loopback HTTP isolation).
+- **AI model note:** In the hosted demo, **Deep Intelligence** runs on `openrouter:mistralai/mistral-5-nano` via OpenRouter with per-tester daily run caps and USD budget caps. **All qualification numbers in the `Qualification` section below apply to `openai-codex:gpt-6-luna`; `mistral-5-nano` is a different, smaller model and was not full-suite qualified.** Treat AI-generated prose and extracted web fields as drafts and inspect cited sources before relying on them.
+- **Data retention:** NIP queries and generated report folders are persisted in each tester's isolated container volume only for the duration of the test window, then deleted; no unrelated tester profile data is collected.
+- **Reliable vs. verify at source:** Deterministic **Company Snapshot** data (`MF VAT`, `KRS Open API`) matches official registries directly. AI activity descriptions, third-party websites, employment figures, and financial figures require source verification (and large companies may fall back cleanly to verified registry facts when model output validation fails).
+- **Reporting issues:** Share the tested `NIP`, approximate timestamp, expected vs. observed result, and a screenshot with the repository maintainer.
+
+---
+
 ## Qualification
 
-The approved engine baseline (`955469d` / code `29cfec3`) received **`RELEASE_APPROVED`** in a separated AI reviewer qualification **scoped explicitly as a single-user local application (not enterprise production-ready)**:
+The approved engine baseline (`955469d` / code `29cfec3`) received **`RELEASE_APPROVED`** in a separated AI reviewer qualification **using `openai-codex:gpt-6-luna`** and **scoped explicitly as a single-user local application (not enterprise production-ready)**. The temporary hosted demo runs `openrouter:mistralai/mistral-5-nano`, which has **not** passed that qualification suite.
 
 | Check / Benchmark | Approved Baseline (`955469d`) | Sanitized `v0.5.0` Release |
 | --- | --- | --- |
@@ -192,7 +205,7 @@ The approved engine baseline (`955469d` / code `29cfec3`) received **`RELEASE_AP
 | **Semantic verifier failure behavior** | **Fail-closed `SYNTHESIS_FALLBACK`** (`0/9` unverified items) | Same unmodified engine |
 | **Live claim & archive audit** | `107/107 CORRECT`, `36/36` archive files, `31/31` offline replay | Reproducible runtime preserved |
 
-Passing fixture and regression suites measure conformance to defined checks on tested cases rather than a 100% guarantee across arbitrary public websites.
+Passing fixture and regression suites measure conformance to defined checks on tested cases rather than a 100% guarantee across arbitrary public websites. Subsequent post-audit fixes in PR `fix/v0.5.1-pretest-audit` (`v0.5.1` candidate) passed **developer verification** on `openai-codex:gpt-6-luna` (`843` `pytest` tests, `14/14` Gate A, `5dde560`: `12/12` positive & `0/17` FP, `48644ba`: `9/10` positive & `0/10` FP, `T1`: `3/3` & `0/14`, `U` with real Stage 2+4 verifier: `7/7` & `0/13`, `W`: `8/8` & `0/9`) and await maintainer merge/independent re-review.
 
 **Engineering improvement history (transparent log):**
 - Early `v0.5` candidates failed independent qualification (`cd55989` `NO_RELEASE_APPROVED` on evidence attribution; `5dde560` `RELEASE_BLOCKED` on strict recall/sanitizer edge cases; `48644ba` `RELEASE_BLOCKED` on synthesis grounding & HTTP/CSV hardening; `ea6c566` conditional `RELEASE_APPROVED` with disclosed `U: 4/7` positive recall bottleneck). Each defect class was reproduced RED, fixed canonically (`VerifiedFact` registry + Stage 4 synthesis gate + recall patch `d319e3e` + PKD/KRS fix `29cfec3`), and re-qualified cleanly to `RELEASE_APPROVED`.

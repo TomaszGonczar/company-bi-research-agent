@@ -110,6 +110,19 @@ class _Response(BaseModel):
     result: _Result
 
 
+class KrsProceeding(BaseModel):
+    """Structured KRS section 6 proceeding (active vs concluded/historical)."""
+
+    category: Literal["bankruptcy", "liquidation", "restructuring", "suspension", "other"]
+    status: Literal["active", "historical"]
+    label: str
+    source_field: str
+    event_date: str | None = None
+    end_date: str | None = None
+    trustee: str | None = None
+    details: str | None = None
+
+
 class KrsCompany(BaseModel):
     """Structured subset extracted deterministically from KRS Open API OdpisAktualny."""
 
@@ -139,6 +152,7 @@ class KrsCompany(BaseModel):
     management_body: str | None = None
     representation_rule: str | None = None
     dzial6_flags: list[str] = Field(default_factory=list)
+    dzial6_proceedings: list[KrsProceeding] = Field(default_factory=list)
     dzial6_mergers: bool = False
 
 
@@ -236,6 +250,279 @@ def _extract_management(dzial2: object) -> tuple[str | None, str | None]:
     return ("; ".join(dict.fromkeys(parts)) or None), rep_rule
 
 
+def _as_items(value: object) -> list[dict[str, Any]]:
+    if isinstance(value, list):
+        return [v for v in value if isinstance(v, dict)]
+    if isinstance(value, dict) and value:
+        return [value]
+    return []
+
+
+def _extract_trustee_label(raw_trustees: object) -> str | None:
+    names: list[str] = []
+    for item in _as_items(raw_trustees):
+        org_name = _clean_str(item.get("nazwa"))
+        if org_name:
+            names.append(org_name)
+        elif item.get("nazwisko") or item.get("imiona"):
+            # Do not expose personal names of natural-person court officers
+            names.append("syndyk ustanowiony")
+    return ", ".join(dict.fromkeys(names)) or None
+
+
+def _parse_dzial6_proceedings(
+    dzial6: dict[str, Any],
+) -> tuple[list[str], list[KrsProceeding], bool]:
+    """Parse KRS section 6 entries into dated active/historical proceedings without raw API keys."""
+    dzial6_mergers = dzial6.get("polaczeniePodzialPrzeksztalcenie") not in (
+        None,
+        {},
+        [],
+        "",
+        False,
+    )
+    active_flags: list[str] = []
+    proceedings: list[KrsProceeding] = []
+
+    for item in _as_items(dzial6.get("postepowanieUpadlosciowe")):
+        info = _as_dict(item.get("informacjaOOgloszeniuUpadlosci"))
+        dt = _parse_pl_date(info.get("data") or item.get("data"))
+        end_info = _as_dict(item.get("opisZakonczeniaProcesuUpadlosci"))
+        end_dt = _parse_pl_date(end_info.get("data") or item.get("dataZakonczenia"))
+        end_desc = _clean_str(
+            end_info.get("opis") or end_info.get("opisZakonczeniaProcesuUpadlosci")
+        )
+        concluded = bool(end_info) or end_dt is not None or end_desc is not None
+        sygn = _clean_str(info.get("sygnatura"))
+        trustee = _extract_trustee_label(item.get("daneSyndyka"))
+        if not concluded:
+            active_flags.append("postepowanieUpadlosciowe")
+        proceedings.append(
+            KrsProceeding(
+                category="bankruptcy",
+                status="historical" if concluded else "active",
+                label="Upadłość" if not concluded else "Upadłość (zakończona)",
+                source_field="KRS dział 6 — ogłoszenie upadłości",
+                event_date=dt.isoformat() if dt else None,
+                end_date=end_dt.isoformat() if end_dt else None,
+                trustee=trustee,
+                details=(
+                    f"sygn. {sygn}"
+                    if sygn and not end_desc
+                    else (f"{end_desc}; sygn. {sygn}" if end_desc and sygn else end_desc)
+                ),
+            )
+        )
+
+    for item in _as_items(dzial6.get("likwidacja")):
+        open_info = _as_dict(item.get("otwarcieLikwidacji"))
+        dt = _parse_pl_date(
+            open_info.get("data") or item.get("dataOtwarciaLikwidacji") or item.get("data")
+        )
+        end_info = _as_dict(item.get("zakonczenieLikwidacji"))
+        end_dt = _parse_pl_date(end_info.get("data") or item.get("dataZakonczeniaLikwidacji"))
+        concluded = bool(end_info) or end_dt is not None or bool(item.get("uchylenieLikwidacji"))
+        if not concluded:
+            active_flags.append("likwidacja")
+        proceedings.append(
+            KrsProceeding(
+                category="liquidation",
+                status="historical" if concluded else "active",
+                label="Likwidacja" if not concluded else "Likwidacja (zakończona)",
+                source_field="KRS dział 6 — likwidacja",
+                event_date=dt.isoformat() if dt else None,
+                end_date=end_dt.isoformat() if end_dt else None,
+            )
+        )
+
+    restruct_keys = (
+        "postepowanieRestrukturyzacyjneNaprawczePrzymusowaRestrukturyzacjaUporzadkowanaLikwidacja",
+        "postepowanieUkladowe",
+    )
+    for rkey in restruct_keys:
+        for item in _as_items(dzial6.get(rkey)):
+            open_info = _as_dict(
+                item.get(
+                    "otwarciePostepowaniaRestrukturyzacyjnegoNaprawczego"
+                    "PrzymusowejRestrukturyzacjiUporzadkowanejLikwidacji"
+                )
+                or item.get("otwarciePostepowaniaUkladowego")
+            )
+            open_dt = _parse_pl_date(
+                open_info.get("data")
+                or open_info.get("dataNadaniaKlauzuliWykonalnosci")
+                or item.get("dataOtwarcia")
+            )
+            end_info = _as_dict(
+                item.get(
+                    "zakonczeniePostepowaniaRestrukturyzacyjnegoNaprawczego"
+                    "PrzymusowejRestrukturyzacjiUporzadkowanejLikwidacji"
+                )
+                or item.get("zakonczeniePostepowaniaUkladowego")
+            )
+            end_dt = _parse_pl_date(end_info.get("data") or item.get("dataZakonczenia"))
+            end_desc = _clean_str(end_info.get("opis"))
+            revoked_info = _as_dict(item.get("uchylenieUkladu"))
+            revoked_dt = _parse_pl_date(
+                revoked_info.get("dataNadaniaKlauzuliWykonalnosci") or revoked_info.get("data")
+            )
+            concluded = bool(end_info) or end_dt is not None or end_desc is not None
+            revoked_note = f"uchylenie układu {revoked_dt.isoformat()}" if revoked_dt else None
+            details_parts = [p for p in (end_desc, revoked_note) if p]
+            if not concluded:
+                active_flags.append("postepowanieRestrukturyzacyjne")
+            proceedings.append(
+                KrsProceeding(
+                    category="restructuring",
+                    status="historical" if concluded else "active",
+                    label="Restrukturyzacja" if not concluded else "Restrukturyzacja (zakończona)",
+                    source_field="KRS dział 6 — postępowanie restrukturyzacyjne",
+                    event_date=open_dt.isoformat() if open_dt else None,
+                    end_date=end_dt.isoformat() if end_dt else None,
+                    details="; ".join(details_parts) or None,
+                )
+            )
+
+    for item in _as_items(dzial6.get("zawieszenieWznowienie")):
+        susp_dt = _parse_pl_date(item.get("dataZawieszenia"))
+        res_dt = _parse_pl_date(item.get("dataWznowienia"))
+        concluded = res_dt is not None and (susp_dt is None or res_dt >= susp_dt)
+        if not concluded:
+            active_flags.append("zawieszenieWznowienie")
+        proceedings.append(
+            KrsProceeding(
+                category="suspension",
+                status="historical" if concluded else "active",
+                label=(
+                    "Zawieszenie działalności (wznowiona)"
+                    if concluded
+                    else "Zawieszenie działalności"
+                ),
+                source_field="KRS dział 6 — zawieszenie działalności",
+                event_date=susp_dt.isoformat() if susp_dt else None,
+                end_date=res_dt.isoformat() if res_dt else None,
+            )
+        )
+
+    known_keys = {
+        "polaczeniePodzialPrzeksztalcenie",
+        "postepowanieUpadlosciowe",
+        "likwidacja",
+        *restruct_keys,
+        "zawieszenieWznowienie",
+    }
+    for key, value in dzial6.items():
+        if key not in known_keys and value not in (None, {}, [], "", False):
+            active_flags.append("other_dzial6")
+            proceedings.append(
+                KrsProceeding(
+                    category="other",
+                    status="active",
+                    label="Szczególny wpis w dziale 6 KRS",
+                    source_field="KRS dział 6",
+                )
+            )
+
+    return list(dict.fromkeys(active_flags)), proceedings, dzial6_mergers
+
+
+def _format_proceeding_summary(proc: KrsProceeding) -> str:
+    prefix = "HISTORYCZNE (zakończone)" if proc.status == "historical" else "AKTYWNE"
+    date_part = f" od {proc.event_date}" if proc.event_date else ""
+    end_part = f" do {proc.end_date}" if proc.end_date else ""
+    extras: list[str] = []
+    if proc.trustee:
+        extras.append(f"syndyk: {proc.trustee}")
+    if proc.details:
+        extras.append(proc.details)
+    extra_str = f" ({'; '.join(extras)})" if extras else ""
+    return f"{prefix} — {proc.label}{date_part}{end_part}{extra_str} (źródło: {proc.source_field})"
+
+
+def build_registry_activity_status(
+    mf: RegistryCompany,
+    mf_source_id: str,
+    krs_data: KrsCompany | None,
+    krs_source_id: str | None,
+) -> tuple[list[str], list[tuple[str, str, object]], bool, list[str]]:
+    """Build dated, human-readable VAT + KRS status lines with active vs historical separation."""
+    parts: list[str] = []
+    refs: list[tuple[str, str, object]] = []
+    has_active_risk = False
+    active_alerts: list[str] = []
+
+    if mf.vat_status:
+        parts.append(f"VAT: {mf.vat_status}")
+        refs.append((mf_source_id, "Wykaz VAT MF (statusVat)", mf.vat_status))
+
+    if mf.removal_date:
+        restored = mf.restoration_date is not None and mf.restoration_date >= mf.removal_date
+        basis_txt = f", {mf.removal_basis}" if mf.removal_basis else ""
+        if not restored:
+            has_active_risk = True
+            msg = (
+                f"AKTYWNE — Wykreślenie z rejestru VAT od {mf.removal_date.isoformat()}"
+                f"{basis_txt} (źródło: Wykaz VAT MF — data wykreślenia)"
+            )
+            parts.append(msg)
+            active_alerts.append(msg)
+            refs.append(
+                (mf_source_id, "Wykaz VAT MF (data wykreślenia)", mf.removal_date.isoformat())
+            )
+        else:
+            rest_iso = mf.restoration_date.isoformat() if mf.restoration_date else ""
+            parts.append(
+                f"HISTORYCZNE (zakończone) — Wykreślenie z VAT {mf.removal_date.isoformat()}, "
+                f"przywrócono {rest_iso} (źródło: Wykaz VAT MF — data przywrócenia)"
+            )
+            refs.append((mf_source_id, "Wykaz VAT MF (data przywrócenia)", rest_iso))
+
+    if krs_data and krs_source_id:
+        active_procs = [p for p in krs_data.dzial6_proceedings if p.status == "active"]
+        hist_procs = [p for p in krs_data.dzial6_proceedings if p.status == "historical"]
+        # Backward compatibility for manually constructed KrsCompany(dzial6_flags=...)
+        if not active_procs and krs_data.dzial6_flags:
+            has_active_risk = True
+            msg = "AKTYWNE — Aktywne postępowanie w dziale 6 KRS (źródło: KRS dział 6)"
+            parts.append(msg)
+            active_alerts.append(msg)
+            refs.append((krs_source_id, "KRS dział 6", list(krs_data.dzial6_flags)))
+        for proc in active_procs:
+            has_active_risk = True
+            msg = _format_proceeding_summary(proc)
+            parts.append(msg)
+            active_alerts.append(msg)
+            refs.append((krs_source_id, proc.source_field, proc.event_date or proc.label))
+        if not active_procs and not krs_data.dzial6_flags and krs_data.last_entry_date:
+            entry_info = (
+                f"KRS active entry #{krs_data.last_entry_no} "
+                f"({krs_data.last_entry_date.isoformat()})"
+                if krs_data.last_entry_no is not None
+                else f"KRS active entry ({krs_data.last_entry_date.isoformat()})"
+            )
+            if krs_data.dzial6_mergers:
+                entry_info += "; M&A/transformation history in KRS dzial6"
+            parts.append(entry_info)
+            refs.append(
+                (
+                    krs_source_id,
+                    "KRS nagłówek (data ostatniego wpisu)",
+                    krs_data.last_entry_date.isoformat(),
+                )
+            )
+        for proc in hist_procs:
+            parts.append(_format_proceeding_summary(proc))
+            refs.append(
+                (
+                    krs_source_id,
+                    proc.source_field,
+                    proc.end_date or proc.event_date or proc.label,
+                )
+            )
+
+    return parts, refs, has_active_risk, active_alerts
+
+
 def _parse_krs_odpis(
     raw_body: bytes, *, expected_krs: str, register_type: Literal["P", "S"]
 ) -> KrsCompany:
@@ -298,18 +585,7 @@ def _parse_krs_odpis(
             else:
                 latest_filing = period or filed_on
 
-    dzial6_mergers = dzial6.get("polaczeniePodzialPrzeksztalcenie") not in (
-        None,
-        {},
-        [],
-        "",
-        False,
-    )
-    dzial6_flags = [
-        key
-        for key, value in dzial6.items()
-        if key != "polaczeniePodzialPrzeksztalcenie" and value not in (None, {}, [], "", False)
-    ]
+    dzial6_flags, dzial6_proceedings, dzial6_mergers = _parse_dzial6_proceedings(dzial6)
 
     last_entry_no = naglowek.get("numerOstatniegoWpisu")
     if not isinstance(last_entry_no, int) or isinstance(last_entry_no, bool):
@@ -340,6 +616,7 @@ def _parse_krs_odpis(
         management_body=management_body,
         representation_rule=representation_rule,
         dzial6_flags=dzial6_flags,
+        dzial6_proceedings=dzial6_proceedings,
         dzial6_mergers=dzial6_mergers,
     )
 

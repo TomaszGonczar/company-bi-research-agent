@@ -30,7 +30,7 @@ from company_bi.bi_models import (
     SynthesisVerdict,
     VerifiedFact,
 )
-from company_bi.bi_sources import short_company_name
+from company_bi.bi_sources import is_aggregator_url, is_legal_or_hr_page, short_company_name
 from company_bi.models import EvidenceRef
 from company_bi.report import ReportFact
 
@@ -634,9 +634,34 @@ def _extract_publisher_ids(source_text: str) -> dict[str, object]:
     return {"nips": nips, "krs": krs_nums}
 
 
+_KRS_FULL_YEAR_RE = re.compile(
+    r"\bOD\s+01\.01\.(20\d{2})\s+DO\s+31\.12\.(20\d{2})\b",
+    re.IGNORECASE,
+)
+_INTERIM_DATE_RANGE_RE = re.compile(
+    r"\b(?:01\.01\.(20\d{2})\s*[-–—]\s*(?:31\.03|30\.06|30\.09)\.(20\d{2})|"
+    r"[1-3]\s*q\s*20\d{2}|20\d{2}\s*[/-]?\s*q[1-3])\b",
+    re.IGNORECASE,
+)
+_ANNUAL_SOURCE_PHRASE_RE = re.compile(
+    r"(?:(?:raport\w*\s+roczn\w*|sprawozdani\w*\s+(?:finansow\w*|zarządu)|"
+    r"wyniki\w*\s+(?:finansow\w*\s+)?roczn\w*|dane\s+finansowe\s+za\s+(?:cały\s+)?rok|"
+    r"przychody\s+(?:w|za)\s+(?:cały\s+)?rok|rok\s+obrotowy|annual\s+report|\bfy\s*)"
+    r"[^.\n]{0,35}?\b(20\d{2})\b|"
+    r"\b(20\d{2})\s*(?:r\.?|roku)?\s*(?:raport\w*\s+roczn\w*|sprawozdani\w*\s+finansow\w*|"
+    r"wyniki\w*\s+roczn\w*|annual\s+report))",
+    re.IGNORECASE,
+)
+_INTERIM_OR_FORWARD_CTX_RE = re.compile(
+    r"\b(?:kwarta[łl]\w*|q[1-4]|[1-4]q|półrocz\w*|polrocz\w*|h[12]|"
+    r"prognoz\w*|szacunk\w*|budżet\w*|plan\w*|cel\w*|strateg\w*)\b",
+    re.IGNORECASE,
+)
+
+
 def _is_interim_period(text: str) -> bool:
     stripped = _ANNUAL_TWELVE_MONTH_RE.sub(" ", text)
-    return bool(_INTERIM_RE.search(stripped))
+    return bool(_INTERIM_RE.search(stripped) or _INTERIM_DATE_RANGE_RE.search(stripped))
 
 
 def _extract_scale(text: str) -> float:
@@ -1123,6 +1148,7 @@ def _verify_financial_item_deterministically(
     nip: str | None,
     krs: str | None,
     source_title: str = "",
+    source_url: str = "",
 ) -> str | None:
     """Validate financial metric, currency, unit/value (incl. table headers), period, and scope."""
     table_ctx = _extract_table_and_header_context(item.quote, source_text)
@@ -1131,6 +1157,20 @@ def _verify_financial_item_deterministically(
     column_years = table_ctx.column_years
     section_years = table_ctx.section_years
     table_scope_group = table_ctx.table_scope_group
+
+    if source_url and is_aggregator_url(source_url):
+        quote_has_period = bool(_YEAR_RE.search(item.quote))
+        scope_ctx = f"{item.quote} {table_ctx.header_text}"
+        quote_has_scope = bool(
+            _STANDALONE_SCOPE_RE.search(scope_ctx)
+            or _GROUP_SCOPE_RE.search(scope_ctx)
+            or table_scope_group
+        )
+        if not quote_has_period or not quote_has_scope:
+            return (
+                "Aggregator financial figure lacks explicit reporting period and scope "
+                "(jednostkowe/skonsolidowane) in the cited quote."
+            )
 
     entity_err = _check_entity_and_scope(
         claim_text=f"{item.metric} {item.period} {item.value}",
@@ -1228,6 +1268,36 @@ def _verify_financial_item_deterministically(
             "value in the cited quote."
         )
 
+    # Every additional numeric value (secondary amounts & percentages) in item.value must be backed
+    val_only_amounts = _extract_scaled_amounts_detailed(item.value, fallback_scale=currency_scale)
+    matched_val_nums: list[tuple[float, float]] = []
+    for v_raw, v_scale, v_scaled, v_dec in val_only_amounts:
+        if not any(
+            _amounts_match(
+                c_raw=v_raw,
+                c_scale=v_scale,
+                c_dec=v_dec,
+                q_scaled=q_scaled,
+                c_text=item.value,
+            )
+            for _, _, q_scaled, _ in target_q_amounts
+        ):
+            return f"Numeric value ({v_raw:g}) in financial value is absent from the cited quote."
+        matched_val_nums.append((v_raw, v_scaled))
+
+    quote_plain = _extract_plain_numbers(item.quote)
+    for num in _extract_plain_numbers(item.value):
+        if num.is_integer() and str(int(num)) in claim_years:
+            continue
+        if any(abs(num - qp) <= max(0.005 * abs(qp), 1e-6) for qp in quote_plain):
+            continue
+        if any(
+            abs(num - v_raw) < 1e-6 or abs(num - v_scaled) < 1e-6
+            for v_raw, v_scaled in matched_val_nums
+        ):
+            continue
+        return f"Numeric value ({num:g}) in financial value is absent from the cited quote."
+
     # Check prose period-value pairing conflicts ("100 mln w 2024 do 120 mln w 2025")
     pair_err = _prose_year_value_conflict(
         item.quote, claim_years, c_scaled, c_raw, c_scale, c_dec, c_text
@@ -1262,6 +1332,37 @@ def _verify_financial_item_deterministically(
     return None
 
 
+_MARKETING_SCALE_RE = re.compile(
+    r"\b\d+(?:[\s\u00a0]*\d{3})*(?:[.,]\d+)?\s*(?:tys\.?|mln|k)?\s+"
+    r"(?:rynk\w*|kraj\w*|państw\w*|klient\w*|odbiorc\w*|placów\w*|oddział\w*|"
+    r"salon\w*|sklep\w*|punkt\w*|partner\w*|projekt\w*|produkt\w*|"
+    r"market\w*|countr\w*|client\w*|customer\w*|store\w*|branch\w*|location\w*)\b",
+    re.IGNORECASE,
+)
+_UNDATED_CAVEAT_RE = re.compile(r"\b(?:niedatowan\w*|brak\s+daty)\b", re.IGNORECASE)
+
+
+_LEGAL_TEMPLATE_QUOTE_RE = re.compile(
+    r"(?:art\.\s*(?:6|9|13|14)\s*ust\.?\s*\d+[^.\n]{0,80}\bRODO\b|"
+    r"\b(?:klauzula\s+informacyjna|administrator\s+danych\s+osobowych|"
+    r"przetwarzani[ea]\s+danych\s+osobowych|dane\s+osobowe\s+kandydat[oó]w|"
+    r"polityka\s+(?:prywatno[sś]ci|cookies?)|pliki\s+cookies|"
+    r"regulamin\s+(?:serwisu|sklepu|świadczenia\s+usług)|kodeksu?\s+pracy|"
+    r"privacy\s+policy|privacy\s+notice|cookie\s+policy|data\s+controller|"
+    r"processing\s+of\s+personal\s+data|terms\s+(?:of\s+service|and\s+conditions)|"
+    r"ogłoszenie\s+o\s+prac[eę]|postępowani[ea]\s+rekrutacyjn\w*|"
+    r"wybranym\s+kandydatem|wysyłając\s+cv|aplikuj\s+(?:teraz|na\s+stanowisko))\b)",
+    re.IGNORECASE,
+)
+_LEGAL_STRONG_CTX_RE = re.compile(
+    r"(?:art\.\s*(?:6|9|13|14)\s*ust\.?\s*\d+[^.\n]{0,80}\bRODO\b|"
+    r"\b(?:klauzula\s+informacyjna|administrator\s+danych\s+osobowych|"
+    r"przetwarzani[ea]\s+danych\s+osobowych|dane\s+osobowe\s+kandydat[oó]w|"
+    r"kodeksu?\s+pracy|data\s+controller|processing\s+of\s+personal\s+data)\b)",
+    re.IGNORECASE,
+)
+
+
 def _verify_general_claim_deterministically(
     claim: ExtractedClaim,
     *,
@@ -1270,9 +1371,23 @@ def _verify_general_claim_deterministically(
     nip: str | None,
     krs: str | None,
     source_title: str = "",
+    source_url: str = "",
     reference_date: date | None = None,
 ) -> str | None:
     """Verify entity/scope, cited numeric consistency (with unit/rounding), and critical topics."""
+    if claim.field in {"what_company_does", "business_model", "products_services"}:
+        if (source_url or source_title) and is_legal_or_hr_page(source_url, source_title):
+            return (
+                "Source mismatch: privacy/RODO, cookie/terms, or recruitment notices "
+                "cannot substantiate core business operations or business model."
+            )
+        legal_win = quote_context_window(claim.quote, source_text, radius=160)
+        if _LEGAL_TEMPLATE_QUOTE_RE.search(claim.quote) or _LEGAL_STRONG_CTX_RE.search(legal_win):
+            return (
+                "Topic mismatch: privacy/RODO, cookie/terms, or recruitment boilerplate "
+                "cannot be published as core business operations or business model."
+            )
+
     table_ctx = _extract_table_and_header_context(claim.quote, source_text)
     entity_err = _check_entity_and_scope(
         claim_text=claim.statement,
@@ -1358,6 +1473,11 @@ def _verify_general_claim_deterministically(
                 re.IGNORECASE,
             )
         )
+        if source_url and is_aggregator_url(source_url) and not has_date_in_quote:
+            return (
+                "Undated employment claim from third-party aggregator cannot be published as "
+                "SUPPORTED headcount (brak daty odniesienia)."
+            )
         section_years = table_ctx.section_years
         col_years = table_ctx.column_years
         title_years = set(_YEAR_RE.findall(source_title)) if source_title else set()
@@ -1368,6 +1488,24 @@ def _verify_general_claim_deterministically(
                 "Undated employment claim: cited quote lacks reporting date or period "
                 "(marketing counter cannot be published as verified headcount)."
             )
+    elif claim.field in {
+        "what_company_does",
+        "products_services",
+        "customer_segments",
+        "markets",
+        "industries",
+        "business_model",
+    }:
+        if _MARKETING_SCALE_RE.search(f"{claim.statement} {claim.quote}"):
+            q_years = [int(y) for y in _YEAR_RE.findall(claim.quote)]
+            has_date = (
+                bool(q_years)
+                or bool(table_ctx.section_years or table_ctx.column_years)
+                or bool(source_title and _YEAR_RE.search(source_title))
+                or bool(re.search(r"\b(?:na\s+dzień|stan\s+na|w\s+\d{4})\b", claim.quote, re.I))
+            )
+            if not has_date and not _UNDATED_CAVEAT_RE.search(claim.statement):
+                return "Niedatowana deklaracja marketingowa (deklaracja firmy, brak daty)."
     elif claim.field == "management":
         if not _MANAGEMENT_KW_RE.search(claim.quote):
             return "Topic mismatch: cited quote does not mention management or board governance."
@@ -1432,7 +1570,7 @@ def _verify_event_deterministically(
         # Ignore event year if validated separately below
         if ev.event_date and str(int(num)) in ev.event_date and num.is_integer():
             continue
-        if not any(abs(num - qn) <= max(0.015 * abs(qn), 1e-6) for qn in quote_nums):
+        if not any(abs(num - qn) <= max(0.005 * abs(qn), 1e-6) for qn in quote_nums):
             return f"Numeric value ({num:g}) in event summary is absent from the cited quote."
 
     # Recency check (last ~24 months; tolerate year-2)
@@ -1801,7 +1939,15 @@ def build_verified_fact_registry(
         registry.append(entry)
 
     for f in identity_facts:
-        if f.state != "supported" or not f.value:
+        is_status_alert = (
+            f.key == "activity_status"
+            and f.state == "uncertain"
+            and bool(f.value)
+            and bool(f.evidence)
+        )
+        if f.state != "supported" and not is_status_alert:
+            continue
+        if not f.value:
             continue
         if exclude_non_krs_pii and is_non_krs and f.key in {"address", "regon"}:
             continue
@@ -1810,7 +1956,7 @@ def build_verified_fact_registry(
                 fact_id=f"id:{f.key}",
                 subject_nip=subject_nip,
                 section="identity",
-                category=f.key,
+                category="activity_status_alert" if is_status_alert else f.key,
                 label=f.label,
                 statement=str(f.value),
                 source_ids=[ref.source_id for ref in f.evidence],
@@ -1980,7 +2126,26 @@ def build_deterministic_fallback_synthesis(
     krs_fact = by_id.get("id:krs")
     regon_fact = by_id.get("id:regon")
     pkd = by_id.get("id:pkd")
+    status_fact = by_id.get("id:activity_status")
     what_does = by_id.get("profile:what_does")
+
+    observations: list[DraftInsight] = []
+    if status_fact and (
+        status_fact.category == "activity_status_alert" or "AKTYWNE" in status_fact.statement
+    ):
+        alert_text = f"UWAGA STATUS PRAWNY: {status_fact.statement.rstrip('.')}."
+        summary_parts.append(alert_text)
+        used_sources.extend(status_fact.source_ids)
+        used_fact_ids.append(status_fact.fact_id)
+        observations.append(
+            DraftInsight(
+                text=alert_text,
+                basis_source_ids=list(status_fact.source_ids),
+                supporting_fact_ids=[status_fact.fact_id],
+                item_type="FACTUAL_SUMMARY",
+            )
+        )
+
     id_parts = [f"NIP {nip}"]
     if krs_fact:
         id_parts.append(f"KRS {krs_fact.statement}")
@@ -2000,6 +2165,15 @@ def build_deterministic_fallback_synthesis(
         used_sources.extend(pkd.source_ids)
         used_fact_ids.append(pkd.fact_id)
     summary_parts.append(f"{base}.")
+    if (
+        status_fact
+        and "HISTORYCZNE" in status_fact.statement
+        and status_fact.fact_id not in used_fact_ids
+    ):
+        hist_text = f"Status rejestrowy: {status_fact.statement.rstrip('.')}."
+        summary_parts.append(hist_text)
+        used_sources.extend(status_fact.source_ids)
+        used_fact_ids.append(status_fact.fact_id)
 
     if what_does:
         summary_parts.append(what_does.statement.rstrip(".") + ".")
@@ -2031,7 +2205,6 @@ def build_deterministic_fallback_synthesis(
         "niezweryfikowana narracja AI została ograniczona lub pominięta."
     )
 
-    observations: list[DraftInsight] = []
     for vf in [
         vf for vf in registry if vf.fact_id.startswith(("profile:products:", "profile:markets:"))
     ][:2]:
@@ -2833,6 +3006,19 @@ def apply_synthesis_verdicts(
         exec_fact_ids = det_fallback.executive_summary_fact_ids
     else:
         exec_summary = " ".join(exec_sents)
+    status_vf = next((vf for vf in registry if vf.fact_id == "id:activity_status"), None)
+    if (
+        status_vf is not None
+        and status_vf.category == "activity_status_alert"
+        and not re.search(
+            r"upadłoś|likwidac|zawieszen|wykreśl|restrukturyz|insolven|suspend|bankrupt",
+            exec_summary,
+            re.IGNORECASE,
+        )
+    ):
+        exec_summary = f"UWAGA STATUS PRAWNY: {status_vf.statement.rstrip('.')}. {exec_summary}"
+        if status_vf.fact_id not in exec_fact_ids:
+            exec_fact_ids = [status_vf.fact_id, *exec_fact_ids]
 
     def _collect_section(sec: str) -> list[DraftInsight]:
         return [
@@ -2962,3 +3148,114 @@ def as_analysis_items(
         )
         for item in items
     ]
+
+
+def detect_newer_full_year_in_sources(
+    krs_filing: str | None,
+    sources_by_id: dict[str, BISource],
+    texts: dict[str, str],
+    *,
+    reference_date: date | None = None,
+) -> tuple[int | None, int | None]:
+    """Detect latest confirmed full fiscal year from KRS filing metadata and non-aggregator sources.
+
+    Returns ``(latest_full_year, web_backed_full_year)``.
+    """
+    ref_year = (reference_date or datetime.now(UTC).date()).year
+    krs_years: list[int] = []
+    if krs_filing:
+        for y1, y2 in _KRS_FULL_YEAR_RE.findall(krs_filing):
+            yr1, yr2 = int(y1), int(y2)
+            if yr1 == yr2 and ref_year - 5 <= yr2 <= ref_year:
+                krs_years.append(yr2)
+
+    web_years: list[int] = []
+    for sid, src in sources_by_id.items():
+        if src.kind not in {"official_website", "web_page", "web_search"}:
+            continue
+        src_url = str(src.url)
+        if is_aggregator_url(src_url) or is_legal_or_hr_page(src_url, src.title):
+            continue
+        body = f"{src.title}\n{texts.get(sid, '')}"
+        for match in _ANNUAL_SOURCE_PHRASE_RE.finditer(body):
+            yr_str = match.group(1) or match.group(2)
+            if not yr_str:
+                continue
+            yr = int(yr_str)
+            if not (ref_year - 5 <= yr <= ref_year):
+                continue
+            ctx = body[max(0, match.start() - 50) : min(len(body), match.end() + 50)]
+            if _INTERIM_OR_FORWARD_CTX_RE.search(ctx):
+                continue
+            web_years.append(yr)
+
+    all_years = [*krs_years, *web_years]
+    return (max(all_years) if all_years else None, max(web_years) if web_years else None)
+
+
+def annotate_stale_financial_items(
+    fin_items: list[FinancialItem],
+    *,
+    seed_count: int,
+    newer_full_year: int | None,
+    web_backed_year: int | None = None,
+) -> str | None:
+    """Annotate older/interim operational financial items when newer full-year financials exist."""
+    if newer_full_year is None:
+        return None
+    operational = fin_items[seed_count:]
+    if not operational:
+        return None
+
+    has_supported_newer_fy = any(
+        item.state == "supported"
+        and not _is_interim_period(item.period)
+        and not re.search(r"\b(?:31\.03|30\.06|30\.09)\.20\d{2}\b", item.period)
+        and any(int(y) >= newer_full_year for y in _YEAR_RE.findall(item.period))
+        for item in operational
+    )
+    if has_supported_newer_fy:
+        return None
+
+    stale_periods: list[str] = []
+    for item in operational:
+        yrs = [int(y) for y in _YEAR_RE.findall(item.period)]
+        if not yrs:
+            continue
+        max_yr = max(yrs)
+        is_interim_same_fy = max_yr == newer_full_year and (
+            _is_interim_period(item.period)
+            or bool(re.search(r"\b(?:31\.03|30\.06|30\.09)\.20\d{2}\b", item.period))
+        )
+        is_older_yr = max_yr < newer_full_year
+        if not (is_interim_same_fy or is_older_yr):
+            continue
+        stale_periods.append(item.period)
+        if "okres częściowy" not in item.period and "starszy okres" not in item.period:
+            note = (
+                f"okres częściowy — w KRS/źródłach dostępny pełny rok {newer_full_year}"
+                if is_interim_same_fy
+                else f"starszy okres — w KRS/źródłach wskazany nowszy pełny rok {newer_full_year}"
+            )
+            item.period = f"{item.period} ({note})"
+        # If web sources actually hold a newer full-year period, do not leave interim SUPPORTED
+        if (
+            is_interim_same_fy
+            and web_backed_year is not None
+            and web_backed_year >= newer_full_year
+            and item.state == "supported"
+        ):
+            item.state = "uncertain"
+            extra_reason = (
+                f"Okres częściowy/nieaktualny względem nowszych pełnorocznych danych za "
+                f"{newer_full_year}."
+            )
+            item.reason = f"{item.reason} | {extra_reason}" if item.reason else extra_reason
+
+    if not stale_periods:
+        return None
+    unique_periods = ", ".join(dict.fromkeys(stale_periods))
+    return (
+        f"Wyekstrahowano dane finansowe za starszy lub niepełny okres ({unique_periods}), "
+        f"mimo że KRS/źródła wskazują na nowszy pełny rok obrotowy ({newer_full_year})."
+    )
